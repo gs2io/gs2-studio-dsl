@@ -1106,6 +1106,10 @@ uiComponents: [
   }),
 ```
 
+`Gs2Exchange:RateModel.Exchange`, as in the example, runs the rate model's consume actions and acquire actions in one
+GS2 transaction when the namespace sets `transactionSettingV2()`: a refused payment grants nothing, so the game needs
+no step of its own to undo one.
+
 `DelegatedActionDef`:
 
 | Field | Meaning |
@@ -1177,7 +1181,7 @@ row again when it is shown. `interactable` changes only `interactable`, so it ca
 | `UiItem.templateLabel(className, template, sources, options?)` | `template` with `{key}` placeholders, or text per locale such as `{ ja: "残り {count} 個", en: "{count} left" }` ([Localized templates](#localized-templates)); `sources` maps each key to a source. Every placeholder needs exactly one source and every source a placeholder. `options.fallbackText`: the text sent while no row is loaded. | Sends `template` with each `{key}` replaced by its value through `OnUpdate` (`UnityEvent<string>`). A `PT.localizedString` source is replaced by the translation for the player's locale, and the text is sent again when the locale changes ([Localized text](#localized-text)). A template per locale is the one for the player's locale; without placeholders it is fixed text, such as a heading or a button caption, sent without waiting for a row. |
 | `UiItem.image(className, source, imageMode, options?)` | `imageMode`: `"spriteResourcePath"`, `"addressableKey"`, `"url"` or `"assetReference"`. `options.fallback`: the reference used while the property has no value. | Calls `partial void ApplyImage(Image target, string reference)`, which the game implements in its own part of the class to load the image; `ImageMode` names the mode. The generated code loads nothing. |
 | `UiItem.gauge(className, current, max, options?)` | Numeric sources. `options.min` accepts the same sources as `max` and defaults to 0; `options.clamp` (default `true`) keeps the fill between 0 and 1. | Sets `fillAmount` of its target `Image` to `(current - min) / (max - min)`, or 0 when that range is not positive, and warns once when that `Image` is not of Image Type Filled or has no sprite, which show no fill. A non-numeric source leaves the item out with a warning. |
-| `UiItem.buttonAction(className, methodName, args?, options?)` | `methodName`: a delegated action of the target. `args` binds by name the parameters the action's generated method takes from its caller (for a dependency's action, its surface's `parameters`; see [Dependencies](#dependencies)); the sources are read when the button is clicked. | Calls the method for the row when its `Button` is clicked and ignores clicks while a call runs; then raises `OnCompleted`, or `OnFailed` on a GS2 error. It never disables the button: add an `interactable` item for that. |
+| `UiItem.buttonAction(className, methodName, args?, options?)` | `methodName`: a delegated action of the target. `args` binds by name the parameters the action's generated method takes from its caller (for a dependency's action, its surface's `parameters`; see [Dependencies](#dependencies)); the sources are read when the button is clicked. | Calls the method for the row when its `Button` is clicked and ignores clicks while a call runs; then raises `OnCompleted`, or `OnFailed` on a GS2 error. It never disables the button: add an `interactable` item for that. When the action grants or spends through GS2 (an exchange, a purchase, a quest, a mission or login reward, and the like) and its result is not known, such as after a lost connection, the button keeps the action: the next click, or the retry `OnFailed` passes, sends it again with the values of the first click and the same duplication key, so GS2 carries it out once. `HasPendingRetry` and `OnPendingChanged` (`UnityEvent<bool>`) tell the game while it keeps one ([When an action fails](#when-an-action-fails)). Code generation then raises the Unity project's `io.gs2.bind` to the release that takes the key. |
 | `UiItem.activeToggle(className, condition, options?)` | A `UiCond` condition. | Activates the GameObjects in `_activeWhenTrue` and deactivates those in `_activeWhenFalse` while the condition holds, and the reverse while it does not. List siblings or children, never the component's own GameObject or an ancestor of it (see above). |
 | `UiItem.interactable(className, condition, options?)` | A `UiCond` condition. | Sets `interactable` of the `Selectable`s (such as a `Button`) in `_interactableWhenTrue` to the condition and of those in `_interactableWhenFalse` to its negation. |
 
@@ -1320,9 +1324,13 @@ component and no `UiSource.rowProp`, unless your package mounts its overlay of t
 
 | Generated class | Holds |
 | --- | --- |
-| `<Type>Handler` | One row: the row whose id is set in its Inspector, with the scope ids the GS2 model needs (such as the quest group of a quest). A single-entry type's handler has no row id to set: it holds the type's one row, whose id is the type name in lower case ([Keys and identity](#keys-and-identity)). |
+| `<Type>Handler` | One row: the row whose id is set in its Inspector, with the scope ids the GS2 model needs (such as the quest group of a quest). It loads from these values alone, unless a GS2 key it reads cannot be derived from them, such as the trigger name of a schedule: such a handler waits until a script calls its `SetSdkKeys(...)` with that key, and the Unity project's `Assets/GS2Studio/AGENTS.md` lists these handlers and their keys. A single-entry type's handler has no row id to set: it holds the type's one row, whose id is the type name in lower case ([Keys and identity](#keys-and-identity)). |
 | `<Type>ListHandler` | Every row GS2 returns for the scope set in its Inspector. For each row it instantiates `_itemPrefab`, a prefab with a `<Type>ListItemHandler` at its root and the item components below it, under `_contentParent`, and it adds and removes instances as rows come and go. When the type has both a master data and a user data model that can be listed, `_axis` picks one; it must be set, or the list loads nothing. Written only for a type that is not single entry and whose rows a GS2 master data or user data model lists. |
-| `<Type>ListBy<Property>Handler` | The same, for the rows whose `ref` property `<Property>` names the row of the nearest handler of the referenced type above it (for example the quests of one quest group). |
+| `<Type>ListBy<Property>Handler` | The same, for the rows whose `ref` property `<Property>` names the row of the nearest handler of the referenced type above it (for example the products that refill one stamina, `EnergyProductListByEnergyHandler`). When the type has a scope, the scope is still set in its Inspector, and the handler above only narrows the rows of that scope. |
+
+A list follows the handler above it only for a type without a scope. To list the rows of a scope, such as the quests of
+one quest group, set the scope on a `<Type>ListHandler` in its Inspector; to switch scopes while the game runs, such as
+a tab per quest group, call its `SetScope(...)` with the new scope.
 
 A list shows the rows GS2 holds at run time (the deployed master data, or the player's user data), each with the values
 of its asset-delivered properties.
@@ -1335,15 +1343,17 @@ A dependency's own UI components are generated with it, so a dependency used as 
 the dependency and what its surface asks for. `foundation-economy-currency` is an example: the transforms that deposit
 into a wallet (`DepositFreeCurrency`, `DepositCurrency`) are all the DSL needs, and no `Wallet` row is needed. The game
 shows a balance with the package's `Wallet` items (`FreeBalanceLabel`, `PaidBalanceLabel`, `TotalBalanceLabel`, listed
-under `types.Wallet.uiComponents`; classes `WalletFreeBalanceLabel` and so on) below a `WalletHandler` whose row id
-is the wallet slot as a decimal string (`"0"` for slot 0, the `slot` the transforms take).
+under `types.Wallet.uiComponents`; classes `WalletFreeBalanceLabel` and so on) below a `WalletHandler` whose Inspector
+field `_slot` is the wallet slot (`0` for slot 0, the `slot` the transforms take); its row id is that slot as a decimal
+string (`"0"`).
 
 `micro-economy-quest` is another: its `Quest` item `StartButton` (class `QuestStartButton`, which calls `Start`) works
-below a quest list's item handler or a `QuestHandler`, and its `Progress` items `CompleteButton`, `IdleActiveToggle` and
-`RunningActiveToggle` (classes `ProgressCompleteButton`, `ProgressIdleActiveToggle`, `ProgressRunningActiveToggle`)
-work below a `ProgressHandler`. `Progress` is single entry, as a player has at most one quest in progress, so the
-`ProgressHandler` has no row id to set and holds the row `"progress"`. GS2 refuses every `Start` while a quest is in
-progress (`quest.progress.progress.error.alreadyExists`), so gate the quest list's Start buttons with
+below a quest list's item handler or a `QuestHandler` (whose Inspector fields `_id` and `_collection` are all it
+needs), and its `Progress` items `CompleteButton`, `IdleActiveToggle` and `RunningActiveToggle` (classes
+`ProgressCompleteButton`, `ProgressIdleActiveToggle`, `ProgressRunningActiveToggle`) work below a `ProgressHandler`.
+`Progress` is single entry, as a player has at most one quest in progress, so the `ProgressHandler` has no row id to
+set and holds the row `"progress"`. GS2 refuses every `Start` while a quest is in progress
+(the Console shows `quest.progress.progress.error.alreadyExists`), so gate the quest list's Start buttons with
 `ProgressIdleActiveToggle`: list the GameObject that holds them (the list's content parent, or a panel around the list)
 in its `_activeWhenTrue` and put the toggle on a GameObject that stays active, such as that panel's parent, never on the
 panel itself (see [UI components](#ui-components)). Or put one in the list's item prefab with that row's
@@ -1377,13 +1387,38 @@ each time it reloads its rows from GS2; when a sort key changes without a reload
 example), call `Resort()`.
 
 Handlers and the components below them follow action results on their own: they read the GS2 SDK cache, which the SDK
-updates from each action's result, so no `Reload` or `Invalidate` call is needed after an action. `Reload` /
-`ReloadAsync` rebuild a handler from that cache, after its runtime provider, session or binder factory changes or to
-retry after `Failed`; for a change this client cannot observe (another device's, or a server script's), `Invalidate()`
-on a `<Type>Handler` drops its row from the cache so GS2 is asked again.
+updates from each action's result, so no `Reload` or `Invalidate` call is needed after an action, nor after one that
+failed. `Reload` / `ReloadAsync` rebuild a handler from that cache, after its runtime provider, session or binder
+factory changes or to retry after `Failed`. `Invalidate()` on a `<Type>Handler` drops its row from the cache so GS2 is
+asked again, and a list that holds the row is told it is gone: call it only when a time passes at which GS2 changes the
+row without an action, such as an event's end or the daily reset.
 
 The game signs in to GS2 with the ApplicationAccess client of the project's `Default` GS2-Deploy stack;
 [LLM.md](LLM.md#8-the-games-gs2-client-credentials) says where to get it and where it goes in Unity.
+
+#### When an action fails
+
+A generated button's `OnFailed` receives a `Gs2Exception` and a retry. Tell the failures apart by the exception's
+`RecommendRetry`, not by its message or error code:
+
+- `RecommendRetry` true (no connection, a time-out, a server error, `ConflictException`, `QuotaLimitExceededException`):
+  the result is not known. Say that the operation did not finish and let the player try again. A generated button
+  whose action grants or spends through GS2 keeps the action and passes a retry that sends it again with the same
+  duplication key, and pressing the button again does the same, so GS2 carries it out once. Other generated buttons
+  pass a null retry, so the player presses them again. A button forgets the action it keeps once the action
+  succeeds or GS2 refuses it, when its handler moves to another row, and when the button is destroyed, as when the
+  scene changes. Opening the same row again, even with `SetKeys`, and hiding the button keep it; while the handler
+  shows no row, the button sends nothing and keeps it. GS2 recognizes the key for an hour after the first attempt finished,
+  so a retry after that may carry the action out a second time. A purchase through the platform store is keyed by
+  its store transaction instead.
+- `RecommendRetry` false (`BadRequestException`, `NotFoundException`, `UnauthorizedException`, `UserCancelException`):
+  GS2 refused. The game goes back to its title, clears the SDK cache (`Gs2ClientHolder.Instance.Gs2.ClearCache()`),
+  signs out (`Gs2GameSessionHolder.Instance.Logout()`) and signs in again. Allow a button only while its action can
+  succeed (an `interactable`), so that the refusals the game expects do not happen.
+
+A failure of sign-in itself is not sent back to the title, which would sign in again and fail the same way.
+
+The Unity project's `Assets/GS2Studio/AGENTS.md` ("When an action fails" and "Sign-in") says how to wire this.
 
 ## Code templates
 
@@ -1648,9 +1683,9 @@ which holds for every quest in the collection. To limit one quest, give it a col
 [Property types](#property-types)) and `instance(quest.type("QuestCollection"), "winter_event", { schedule:
 "winter_event" })`, and give the quest's row `collection: "winter_event"`.
 
-A game lists quests by collection (a `QuestListByCollectionHandler` below the `QuestCollectionHandler` of one
-collection; see [Rows in the game](#rows-in-the-game)), so a scene that lists the other collection does not show this
-quest: the game must list the new collection as well.
+A game lists quests by collection (a `QuestListHandler` whose `_collection` is set to one collection; see
+[Rows in the game](#rows-in-the-game)), so a scene that lists the other collection does not show this quest: the game
+must list the new collection as well, with another list or by switching the list's scope with `SetScope(...)`.
 
 ## The id ledger
 
@@ -1791,7 +1826,8 @@ warnings` when there is none (`--json`: `diagnostics` is `[]`):
 | A line about another package that this DSL does not change | Leave it; tell the user about it instead of building again. |
 | Any other line | Fix the DSL as the message says. Messages written for the editor name the editor's steps. |
 
-These lines do not include what Unity code generation alone refuses; open the project in GS2 Studio to see that too.
+These lines do not include what Unity code generation alone refuses: run `"<GS2 Studio>" project check --dir
+<project>`, which checks Unity code generation too, and fix what it reports.
 
 ## Validation error kinds
 

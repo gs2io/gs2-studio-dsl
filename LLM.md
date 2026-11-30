@@ -59,10 +59,11 @@ commands below with the executable's path; the first build writes the ledger. It
 7. Read what a build that saved the package prints on stderr: the `[error]` and `[warning]` lines `project check`
    reports for the project. The build exits with 0 because it saved the package, but each line says what deploy or code
    generation will do wrong or leave out. Fix each one the DSL can fix (section 6) and build again; tell the user about a
-   line on another package that the DSL does not change. Then open the project in GS2 Studio and fix what it reports:
-   what Unity code generation alone refuses is not printed (see
-   [Building with dsl build](REFERENCE.md#building-with-dsl-build)). The build's last line counts the errors and
-   warnings, such as `project check (without Unity code generation): 0 error(s), 2 warning(s)`, and is
+   line on another package that the DSL does not change. What Unity code generation alone refuses is not printed here
+   (see [Building with dsl build](REFERENCE.md#building-with-dsl-build)): run
+   `"<GS2 Studio>" project check --dir <project>`, which checks Unity code generation too, and fix what it reports.
+   The build's last line counts the errors and warnings, such as
+   `project check (without Unity code generation): 0 error(s), 2 warning(s)`, and is
    `project check (without Unity code generation): no errors or warnings` when there is none.
 8. Keep `id-ledger.json` and `dependency-surface.json` with `index.ts`; under version control, commit them together.
    Whether to use version control is the user's choice: do not create a repository unless the user asks.
@@ -90,7 +91,7 @@ MUST:
 - To use what a dependency does as it is (for example "make the wallet usable" with `foundation-economy-currency`),
   declare the dependency and call its transforms; add rows, resources or UI only for what the surface or a build asks
   for. The dependency's own UI components (`types.<Type>.uiComponents`) are generated with it, and the game places
-  the Handler that holds the row they show, such as a `WalletHandler` set to the slot (`"0"`). See
+  the Handler that holds the row they show, such as a `WalletHandler` whose Inspector field `_slot` is `0`. See
   [Rows in the game](REFERENCE.md#rows-in-the-game).
 - With `micro-economy-quest`, use its `QuestStartButton` and `ProgressCompleteButton` (surface keys `StartButton` on
   `Quest` and `CompleteButton` on `Progress`) instead of writing Start and Complete buttons, and gate the quest list's
@@ -99,6 +100,10 @@ MUST:
   Start while a quest is in progress (`alreadyExists`). A player with no quest in progress, including one who never
   started any, still has that row, with `inProgress` `false`, so this check passes once the `ProgressHandler` has loaded.
   See [Rows in the game](REFERENCE.md#rows-in-the-game).
+- With `micro-shop-energy`, use its `EnergyProductBuyButton` (surface key `BuyButton` on `EnergyProduct`) instead of
+  writing a purchase button. One press charges the product's price and refills the stamina in one GS2 transaction, so
+  a refused charge refills nothing. The refill stops at the stamina's cap (its `overflowedMaximum` when the stamina sets
+  `useOverflow`), so a purchase at the cap still charges the full price.
 - Show the time left until a timestamp (a stamina's next recovery) with a `UiItem.countdown`, or the one a dependency
   lists in `types.<Type>.uiComponents` (`foundation-economy-energy`'s `NextRecoveryCountdown`), never with a hand-written
   timer: it counts on the session's GS2 clock, which `DateTime.UtcNow` is not. See
@@ -497,13 +502,18 @@ The game signs in to GS2 with a client ID and a client secret. Take them from th
   only the two output values go into the game. `deploy outputs --stack Default` prints them; do not run it where the
   terminal is recorded or shared.
 
-## 9. Master data after a deploy
+## 9. Changes after a deploy
 
 - A deploy that changes master data (rows, rewards, costs, schedules) does not reach every player at once: GS2 caches
   master data for up to 5 minutes. A request served by a node without the cache gets the new data right away, so a
   player can see the new and the old values alternate for a few minutes.
 - When you check a change in the game, wait about 5 minutes before deciding it did not apply. Do not deploy again or
   change the DSL because a new value has not shown up yet.
+- `assetDelivery` values (such as display names) do not come from GS2: `codegen unity` writes them into assets of the
+  Unity project, and players get them in a new build of the game. A deploy does not change them.
+- A value that both paths carry, such as a cost that a UI item shows (`assetDelivery`) and that a transform argument
+  sends to GS2, changes in the game only when you both deploy and run `codegen unity`. After only one of them, the
+  game shows one value and GS2 applies the other.
 - For a live game that must switch master data at a set moment for every player, GS2-Distributor fixes the master
   data each request reads to the content at a given time: the developer's server signs that time with
   `SignFreezeMasterDataTimestamp`, and the game passes the signed time to `FreezeMasterDataBySignedTimestamp`, which

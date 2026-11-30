@@ -1,772 +1,3 @@
-type RequirementConditionSnapshotDto = {
-	readonly kind: "eq" | "neq";
-	readonly propertyName: string;
-	readonly value: string | number | boolean;
-} | {
-	readonly kind: "gt" | "gte" | "lt" | "lte";
-	readonly propertyName: string;
-	readonly value: number;
-} | {
-	readonly kind: "isSet" | "isNotSet";
-	readonly propertyName: string;
-} | {
-	readonly kind: "and";
-	readonly children: readonly RequirementConditionSnapshotDto[];
-} | {
-	readonly kind: "or";
-	readonly children: readonly RequirementConditionSnapshotDto[];
-} | {
-	readonly kind: "not";
-	readonly child: RequirementConditionSnapshotDto;
-};
-type RequirementSnapshotDto = {
-	readonly kind: "always";
-} | {
-	readonly kind: "never";
-} | {
-	readonly kind: "conditional";
-	readonly condition: RequirementConditionSnapshotDto;
-	readonly requiredWhenMet: boolean;
-};
-type ComparisonOperatorSnapshotDto = "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
-type JsonValue = string | number | boolean | null | {
-	readonly [key: string]: JsonValue;
-} | readonly JsonValue[];
-type ResourceKindSnapshotDto = "masterData" | "userData";
-interface ExternalResourceRefSnapshotDto {
-	readonly sourcePackageId: string;
-	readonly resourceKind: ResourceKindSnapshotDto;
-	readonly resourceId: string;
-}
-type ActionCategorySnapshotDto = "verify" | "consume" | "acquire";
-interface LocalizedDisplayEntrySnapshotDto {
-	readonly label?: string;
-	readonly description?: string;
-	readonly unit?: string;
-}
-interface LocalizedDisplaySnapshotDto {
-	readonly [locale: string]: LocalizedDisplayEntrySnapshotDto;
-}
-type DomainPropertyValueSnapshotDto = JsonValue;
-type UiImageModeSnapshotDto = "spriteResourcePath" | "addressableKey" | "url" | "assetReference";
-type FileRequirementDto = RequirementSnapshotDto;
-type FileDomainPropertyValueDto = DomainPropertyValueSnapshotDto;
-interface BindingSourceScopeSpec {
-	readonly kind: "parent" | "dependencyResource";
-	readonly sourcePackageId?: string;
-	readonly resourceKind?: "masterData" | "userData";
-	readonly resourceId?: string;
-}
-interface BindingSourceDirectTerminal {
-	readonly kind: "direct";
-	readonly target: MountTarget;
-	readonly propertyName: string;
-}
-interface BindingSourceIdRefHop {
-	readonly refPropertyName: string;
-	readonly target: LazyDomainTypeTarget;
-}
-interface BindingSourceIdRefTerminal {
-	readonly kind: "idRef";
-	readonly origin: LazyDomainTypeTarget;
-	readonly refChain: readonly [
-		BindingSourceIdRefHop,
-		...BindingSourceIdRefHop[]
-	];
-	readonly propertyName: string;
-}
-interface BindingSourceSpec {
-	readonly scopes: readonly BindingSourceScopeSpec[];
-	readonly terminal: BindingSourceDirectTerminal | BindingSourceIdRefTerminal;
-}
-export type StaticBindingDirective<T = unknown> = {
-	readonly __brand: "BindingDirective";
-	readonly kind: "static";
-	readonly value: T;
-};
-type RuntimeBindingDirective = {
-	readonly __brand: "BindingDirective";
-} & ({
-	readonly kind: "domainProperty";
-	readonly source: BindingSourceSpec;
-} | {
-	readonly kind: "domainPropertyKey";
-	readonly source: BindingSourceSpec;
-	readonly suffix: string;
-} | {
-	readonly kind: "skip";
-} | {
-	readonly kind: "null";
-} | {
-	readonly kind: "expression";
-	readonly expression: string;
-} | {
-	readonly kind: "resourceKey";
-} | {
-	readonly kind: "placeholder";
-	readonly value: string;
-} | {
-	readonly kind: "domainProperties";
-	readonly sources: readonly BindingSourceSpec[];
-});
-type StaticBindingValueInner<T> = T extends readonly (infer Item)[] ? readonly StaticBindingValue<Item>[] | null : T extends object ? {
-	readonly [K in keyof T]: StaticBindingValue<T[K]>;
-} | null : T | null;
-type StaticBindingValue<T> = StaticBindingValueInner<Exclude<T, undefined>>;
-type BindingDirective<T = unknown> = StaticBindingDirective<StaticBindingValue<T>> | RuntimeBindingDirective;
-type BindingRecord<S> = {
-	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? BindingDirective<S[K]> : NonNullable<S[K]> extends object ? BindingDirective<S[K]> | BindingRecord<NonNullable<S[K]>> : BindingDirective<S[K]>;
-};
-type UntypedBindingRecord = {
-	readonly [parameterName: string]: BindingDirective | UntypedBindingRecord | undefined;
-};
-type ArrayPropertyNameOf<S> = keyof {
-	[K in keyof S & string as NonNullable<S[K]> extends readonly unknown[] ? K : never]: 0;
-} & string;
-interface SourceHelper {
-	direct<TTarget extends MountTarget>(target: TTarget, propertyName: PropertyNameOf<TTarget> | PropertyIdText): BindingSourceSpec;
-	idRef(origin: LazyDomainTypeTarget, refChain: readonly [
-		BindingSourceIdRefHop,
-		...BindingSourceIdRefHop[]
-	], propertyName: string): BindingSourceSpec;
-	parent(innerSource: BindingSourceSpec): BindingSourceSpec;
-	dependencyResource(sourcePackageId: string, resourceKind: "masterData" | "userData", resourceId: string, innerSource: BindingSourceSpec): BindingSourceSpec;
-}
-export declare const Source: SourceHelper;
-type WidenLiteral<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T;
-export declare const Bind: {
-	readonly static: <T>(value: T) => StaticBindingDirective<WidenLiteral<T>>;
-	readonly domainProperty: (source: BindingSourceSpec) => RuntimeBindingDirective;
-	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
-	readonly skip: () => RuntimeBindingDirective;
-	readonly null: () => RuntimeBindingDirective;
-	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Record<TName, RuntimeBindingDirective>>;
-	readonly expression: (expression: string) => RuntimeBindingDirective;
-	readonly resourceKey: () => RuntimeBindingDirective;
-	readonly placeholder: (value: string) => RuntimeBindingDirective;
-	readonly domainProperties: (sources: readonly BindingSourceSpec[]) => RuntimeBindingDirective;
-};
-type TransformTargetSpec = {
-	readonly kind: "local";
-	readonly transform: LazyActionTransformRef;
-} | {
-	readonly kind: "selected";
-	readonly transformPackageId: string;
-	readonly transformId: string;
-};
-type TransformArgumentSourceSpec = {
-	readonly kind: "static";
-	readonly value: JsonValue;
-} | {
-	readonly kind: "domainProperty";
-	readonly source: BindingSourceSpec;
-} | {
-	readonly kind: "actionLiteral";
-	readonly value: JsonValue;
-} | {
-	readonly kind: "placeholder";
-	readonly value: string;
-} | {
-	readonly kind: "actionTransformRef";
-	readonly invocation: TransformInvocationSpec;
-};
-interface TransformArgumentSpec {
-	readonly parameterName: string;
-	readonly source: TransformArgumentSourceSpec;
-}
-interface TransformInvocationSpec {
-	readonly target: TransformTargetSpec;
-	readonly arguments: readonly TransformArgumentSpec[];
-}
-type ActionProgramInput = {
-	readonly kind: "concrete";
-	readonly actionName: string;
-	readonly requestBindings: UntypedBindingRecord;
-} | {
-	readonly kind: "domainProperty";
-	readonly source?: BindingSourceSpec;
-} | {
-	readonly kind: "transform";
-	readonly invocation: TransformInvocationSpec;
-} | {
-	readonly kind: "transformEntries";
-	readonly entries: readonly TransformInvocationSpec[];
-};
-export declare const Arg: {
-	readonly static: (parameterName: string, value: JsonValue) => TransformArgumentSpec;
-	readonly domainProperty: (parameterName: string, source: BindingSourceSpec) => TransformArgumentSpec;
-	readonly actionLiteral: (parameterName: string, value: JsonValue) => TransformArgumentSpec;
-	readonly actionTransformRef: (parameterName: string, targetOrPackageId: LazyActionTransformRef | string, transformIdOrArgs: string | readonly TransformArgumentSpec[], maybeArgs?: readonly TransformArgumentSpec[]) => TransformArgumentSpec;
-	readonly placeholder: (parameterName: string, value: string) => TransformArgumentSpec;
-};
-export declare const ActionProgram: {
-	readonly concrete: (actionName: string, requestBindings: UntypedBindingRecord) => ActionProgramInput;
-	readonly domainProperty: (source?: BindingSourceSpec) => ActionProgramInput;
-	readonly transform: (targetOrPackageId: LazyActionTransformRef | string, transformIdOrArgs: string | readonly TransformArgumentSpec[], maybeArgs?: readonly TransformArgumentSpec[]) => ActionProgramInput;
-	readonly transformEntry: (targetOrPackageId: LazyActionTransformRef | string, transformIdOrArgs: string | readonly TransformArgumentSpec[], maybeArgs?: readonly TransformArgumentSpec[]) => TransformInvocationSpec;
-	readonly transformEntries: (entries: readonly TransformInvocationSpec[]) => ActionProgramInput;
-};
-type OutputParameterMappingSpec = {
-	readonly kind: "parameter";
-	readonly sourceParameter: string;
-} | {
-	readonly kind: "static";
-	readonly value: JsonValue;
-} | {
-	readonly kind: "placeholder";
-	readonly value: string;
-} | {
-	readonly kind: "resourceKey";
-} | {
-	readonly kind: "mountedResourceProperty";
-	readonly resource: AnyResourceRef | ExternalResourceRefSpec;
-	readonly keyPropertyName?: string;
-};
-export declare const OutputMap: {
-	readonly parameter: (sourceParameter: string) => OutputParameterMappingSpec;
-	readonly static: (value: JsonValue) => OutputParameterMappingSpec;
-	readonly placeholder: (value: string) => OutputParameterMappingSpec;
-	readonly resourceKey: () => OutputParameterMappingSpec;
-	readonly mountedResourceProperty: (resource: AnyResourceRef | ExternalResourceRefSpec, keyPropertyName?: string) => OutputParameterMappingSpec;
-};
-interface DelegatedActionTarget {
-	readonly targetResource: ExternalResourceRefSnapshotDto;
-	readonly targetActionKey: string;
-}
-type PublishedDelegatedActionParameters = Readonly<Record<string, {
-	readonly type: string;
-	readonly required: boolean;
-}>>;
-interface PublishedDelegatedAction {
-	readonly targetResource: Omit<ExternalResourceRefSnapshotDto, "resourceKind"> & {
-		readonly resourceKind: string;
-	};
-	readonly targetActionKey: string;
-	/**
-	 * What a button's `args` gives; the method fills every other parameter of the action. Absent for an action that does not resolve
-	 * or is blocked, for the actions of inline schemas, and from older surfaces.
-	 */
-	readonly parameters?: PublishedDelegatedActionParameters;
-}
-interface PublishedUiComponentItem {
-	readonly kind: string;
-	readonly name: string;
-	readonly packageId: string;
-	readonly method?: string;
-}
-interface PublishedInlineElementSchema {
-	readonly properties: Readonly<Record<string, string>>;
-	readonly elementKey: readonly string[] | null;
-	readonly delegatedActions?: DependencySurfaceType["delegatedActions"];
-	readonly inlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
-	readonly uiComponents?: Readonly<Record<string, PublishedUiComponentItem>>;
-}
-type PublishedRequirementCondition = {
-	readonly kind: string;
-	readonly propertyName: string;
-	readonly value?: string | number | boolean;
-} | {
-	readonly kind: string;
-	readonly children: readonly PublishedRequirementCondition[];
-} | {
-	readonly kind: string;
-	readonly child: PublishedRequirementCondition;
-};
-interface PublishedPropertyDetail {
-	readonly type: string;
-	/** `always`, `never` or `conditional`. */
-	readonly requirement: string;
-	/** Only for a `conditional` requirement: its condition and `requiredWhenMet`, as `requiredWhen` takes them. */
-	readonly condition?: PublishedRequirementCondition;
-	readonly requiredWhenMet?: boolean;
-	/** `none`, `masterData`, `userData` or `assetDelivery`. */
-	readonly bindingHint: string;
-	readonly display?: LocalizedDisplaySnapshotDto;
-}
-interface PublishedTransformParameter {
-	readonly type: string;
-	readonly required: boolean;
-	readonly description?: string;
-}
-interface PublishedTransformSignature {
-	readonly category: string;
-	readonly parameters: Readonly<Record<string, PublishedTransformParameter>>;
-}
-interface PublishedResourceMounts {
-	readonly masterData: readonly string[];
-	readonly userData: readonly string[];
-}
-interface DependencySurfaceType {
-	/** Keep the declaring id for direct-source links even when canonical identity belongs to another package. */
-	readonly id: string;
-	readonly singleEntry: boolean;
-	/**
-	 * The one row id of a single-entry type, which generated Handlers hold and `UiSource.rowProp` must name; an overlay rename keeps
-	 * it. Absent for other types and from older surfaces.
-	 */
-	readonly singleEntryRowId?: string;
-	/** Preserve canonical identity across re-exporting overlays. */
-	readonly canonicalPackageId: string;
-	readonly canonicalTypeId: string;
-	/** Effective names and IDs, including inherited and aliased properties, for read-only lookup. */
-	readonly properties: Readonly<Record<string, string>>;
-	/** Absent from surfaces written before property details were published. */
-	readonly propertyDetails?: Readonly<Record<string, PublishedPropertyDetail>>;
-	/** Effective action targets include inherited registrations selected by compilation. */
-	readonly delegatedActions?: Readonly<Record<string, PublishedDelegatedAction>>;
-	/** Each owned schema is nested under its declaring property, never a separate type. */
-	readonly inlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
-	/**
-	 * The effective row order in an overlay's `sort` form: `key` null for the id, `direction` `asc` or `desc` (a string, as JSON imports
-	 * widen it). Absent for id ascending and from older surfaces.
-	 */
-	readonly sort?: {
-		readonly key: string | null;
-		readonly direction: string;
-	};
-	/**
-	 * Ids of the rows the package itself ships of the type, sorted; empty when it ships none. Other packages of the lineage list
-	 * theirs in their own surfaces. Absent from surfaces written before rows were published.
-	 */
-	readonly shippedRowIds?: readonly string[];
-	/**
-	 * The UI items of the type by class name, the dependency's own and those of the packages it overlays. Code generation gives
-	 * every item of a lineage a class named after the type's one generated name, so an overlay's item replaces an item of the
-	 * same class name. Absent from surfaces written before UI components were published.
-	 */
-	readonly uiComponents?: Readonly<Record<string, PublishedUiComponentItem>>;
-	/**
-	 * The class names of the Handlers Unity code generation writes for the rows of the type (`<Type>Handler`, `<Type>ListHandler`,
-	 * `<Type>ListItemHandler`, `<Type>ListBy<Ref>Handler`), judged on the package and its dependencies. Empty when it writes none, so
-	 * no UI component on the type and no `UiSource.rowProp` of it can be generated. Absent when generation refuses the type.
-	 */
-	readonly generatedHandlers?: readonly string[];
-	/** The package's own resources mounted on the type; other packages that overlay it list theirs in their own surfaces. */
-	readonly mountedBy?: PublishedResourceMounts;
-}
-export interface DependencySurface {
-	readonly schemaVersion: number;
-	readonly packageId: string;
-	readonly types: Readonly<Record<string, DependencySurfaceType>>;
-	/** Ids of the rows the package ships of a dependency's type it does not declare, keyed `<canonicalPackageId>:<canonicalTypeId>`. */
-	readonly shippedRowsOfDependencyTypes?: Readonly<Record<string, readonly string[]>>;
-	readonly actionTransforms: Readonly<Record<string, string>>;
-	/** Absent from surfaces written before signatures were published; `transformCall` refuses those. */
-	readonly actionTransformSignatures?: Readonly<Record<string, PublishedTransformSignature>>;
-	/** Use service.modelName coordinates to distinguish resources with the same model name in different services. */
-	readonly masterDataResources: Readonly<Record<string, string>>;
-}
-interface DependencyOverlaySource {
-	readonly directSourcePackageId: string;
-	readonly directSourceTypeId: string;
-	/** Build-only coordinates published by the dependency; persistence retains only the direct source. */
-	readonly canonicalType: {
-		readonly packageId: string;
-		readonly domainTypeId: string;
-	};
-}
-interface DependencyOverlayOptions<TPublished extends Readonly<Record<string, string>> = Readonly<Record<string, string>>> {
-	readonly source: DependencyOverlaySource;
-	readonly singleEntry?: boolean;
-	/** The one row id of a single-entry type, when the surface tells it; a row or `UiSource.rowProp` naming another id can never match. */
-	readonly singleEntryRowId?: string;
-	/** Overlay sources expose their additions only; inherited names must be read from the surface that declares them. */
-	readonly publishedProperties?: TPublished;
-	/** Carry structural action targets so component buttons can be authored by method name. */
-	readonly publishedDelegatedActions?: Readonly<Record<string, DelegatedActionTarget>>;
-	readonly publishedInlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
-}
-/** Carry the full source so attachments can synthesize an overlay without writing into dependency files; authored rows use its canonical id directly. */
-export interface DependencyDomainTypeRef<TPublished extends Readonly<Record<string, string>> = Readonly<Record<string, string>>> extends DependencyOverlayOptions<TPublished> {
-	readonly kind: "dependencyDomainType";
-	readonly packageId: string;
-	readonly typeName: string;
-	readonly singleEntry: boolean;
-	readonly publishedProperties: TPublished;
-	readonly publishedDelegatedActions: Readonly<Record<string, DelegatedActionTarget>>;
-}
-type TypeNames<S extends DependencySurface> = keyof S["types"] & string;
-type PublishedPropertiesOf<T> = Readonly<Record<PropertyNames<T>, string>>;
-type DelegatedActionNames<T> = T extends {
-	readonly delegatedActions?: infer A;
-} ? [
-	A
-] extends [
-	undefined
-] ? never : keyof NonNullable<A> & string : never;
-type PropertyNames<T> = T extends {
-	readonly properties: infer P;
-} ? keyof P & string : never;
-/**
- * The call part of an overlay's `actionPropertyTransforms` entry; spread it beside `targetProperty` and `mode`. `TName` is the
- * property names its arguments read, which the overlay checks against its own; by default it reads none.
- */
-export interface TransformCall<TName extends string = never> {
-	readonly transformPackageId: string;
-	readonly transformId: string;
-	/** The name it was called by, which build errors use to point at the entry. */
-	readonly transformName?: string;
-	readonly arguments: readonly DomainTypeTransformArgumentDef<TName>[];
-}
-type TransformParameters<S, N extends string> = "actionTransformSignatures" extends keyof S ? NonNullable<S[keyof S & "actionTransformSignatures"]> extends Readonly<Record<N, {
-	readonly parameters: infer P;
-}>> ? P : never : never;
-type TransformParameterNames<S, N extends string> = Extract<keyof TransformParameters<S, N>, string>;
-type TransformArguments<S, N extends string, K extends string, TSource> = ([
-	TransformParameters<S, N>
-] extends [
-	never
-] ? never : unknown) & ([
-	TransformParameterNames<S, N>
-] extends [
-	never
-] ? {
-	readonly [name: string]: never;
-} : unknown) & {
-	readonly [Key in K]?: TSource;
-};
-interface DependencyPackage<S extends DependencySurface> {
-	readonly packageId: S["packageId"];
-	/** Inherit singleEntry from the source so an authored overlay cannot restate it inconsistently. */
-	overlay<K extends TypeNames<S>>(typeName: K): DependencyOverlayOptions<PublishedPropertiesOf<S["types"][K]>>;
-	type<K extends TypeNames<S>>(typeName: K): DependencyDomainTypeRef<PublishedPropertiesOf<S["types"][K]>>;
-	/** Return the declaring id for direct references; canonical row identity is carried by type().source.canonicalType.domainTypeId. */
-	typeId(typeName: TypeNames<S>): string;
-	/** Usable wherever a name of the type is, and as a row value key. */
-	propertyId<K extends TypeNames<S>>(typeName: K, propertyName: PropertyNames<S["types"][K]>): PropertyIdText;
-	/** Resolve the published action coordinates instead of fabricating one for an unknown method. */
-	delegatedActionTarget<K extends TypeNames<S>>(typeName: K, methodName: DelegatedActionNames<S["types"][K]>): DelegatedActionTarget;
-	resourceId(key: keyof S["masterDataResources"] & string): string;
-	transformId(name: keyof S["actionTransforms"] & string): string;
-	/**
-	 * Arguments are keyed by parameter name. An unknown name or a missing required parameter throws with the published
-	 * parameters; with an imported surface, an unknown name also fails to compile.
-	 */
-	transformCall<N extends keyof S["actionTransforms"] & string, K extends TransformParameterNames<S, N>, TName extends string = never>(name: N, args: TransformArguments<S, N, K, DomainTypeTransformArgumentSourceDef<TName>>): TransformCall<NoInfer<TName>>;
-	/** The same call as an action program, for `actionProgram` of an action model entry. */
-	transformProgram<N extends keyof S["actionTransforms"] & string, K extends TransformParameterNames<S, N>>(name: N, args: TransformArguments<S, N, K, TransformArgumentSourceSpec>): ActionProgramInput;
-	elementPropertyId<K extends TypeNames<S>>(typeName: K, propertyPath: readonly [
-		string,
-		...string[]
-	], propertyName: string): PropertyIdText;
-	inlineElements<K extends TypeNames<S>>(typeName: K, listPropertyName: InlineListNames<S["types"][K]>, elements: readonly Readonly<Record<string, InlineElementValue>>[]): readonly Readonly<Record<string, InlineElementValue>>[];
-}
-type InlineElementValue = FileDomainPropertyValueDto;
-type InlineListNames<T> = T extends {
-	readonly inlineSchemas?: infer L;
-} ? [
-	L
-] extends [
-	undefined
-] ? never : keyof NonNullable<L> & string : never;
-export declare function dependencyPackage<S extends DependencySurface>(surface: S): DependencyPackage<S>;
-declare const PRIMITIVE_TYPES: {
-	readonly kinds: readonly ("string" | "int32" | "int64" | "float32" | "float64" | "bool" | "timestamp")[];
-	has(value: unknown): value is "string" | "int32" | "int64" | "float32" | "float64" | "bool" | "timestamp";
-};
-type PrimitiveTypeKind = (typeof PRIMITIVE_TYPES.kinds)[number];
-declare const COMPARISON_OPS: {
-	readonly kinds: readonly ("eq" | "neq" | "gt" | "gte" | "lt" | "lte")[];
-	has(value: unknown): value is "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
-};
-type ComparisonOp = (typeof COMPARISON_OPS.kinds)[number];
-type EqualityComparisonOp = Extract<ComparisonOp, "eq" | "neq">;
-type OrderingComparisonOp = Exclude<ComparisonOp, EqualityComparisonOp>;
-interface AndCondition<TCondition> {
-	readonly kind: "and";
-	readonly children: readonly TCondition[];
-}
-interface OrCondition<TCondition> {
-	readonly kind: "or";
-	readonly children: readonly TCondition[];
-}
-interface NotCondition<TCondition> {
-	readonly kind: "not";
-	readonly child: TCondition;
-}
-type ConditionPropertyName = string;
-type RequirementCondition = {
-	readonly kind: EqualityComparisonOp;
-	readonly propertyName: ConditionPropertyName;
-	readonly value: string | number | boolean;
-} | {
-	readonly kind: OrderingComparisonOp;
-	readonly propertyName: ConditionPropertyName;
-	readonly value: number;
-} | {
-	readonly kind: "isSet" | "isNotSet";
-	readonly propertyName: ConditionPropertyName;
-} | AndCondition<RequirementCondition> | OrCondition<RequirementCondition> | NotCondition<RequirementCondition>;
-declare const BINDING_HINT_KINDS: {
-	readonly kinds: readonly ("none" | "masterData" | "userData" | "assetDelivery")[];
-	has(value: unknown): value is "none" | "masterData" | "userData" | "assetDelivery";
-};
-type BindingHintKind = (typeof BINDING_HINT_KINDS.kinds)[number];
-/** An instance value of `PT.localizedString`: non-empty text per locale, such as `{ ja: "森の巡回", en: "Forest Patrol" }`. */
-export type LocalizedStringValue = {
-	readonly [locale: string]: string;
-};
-type PrimitivePropertyTypeNode = {
-	readonly kind: "primitive";
-	readonly primitiveType: PrimitiveTypeKind;
-};
-type LocalizedStringPropertyTypeNode = {
-	readonly kind: "localizedString";
-};
-type EnumPropertyTypeNode = {
-	readonly kind: "enum";
-	readonly values: readonly string[];
-};
-type RefPropertyTypeNode = {
-	readonly kind: "ref";
-	readonly target: LazyDomainTypeTarget;
-};
-type InlinePropertyTypeNode = {
-	readonly kind: "inline";
-	readonly target: LazyDomainTypeTarget;
-};
-type InlineElementTypeNode = {
-	readonly kind: "inlineElement";
-	readonly schema: InlineElementDef;
-};
-type VerifyActionPropertyTypeNode = {
-	readonly kind: "verifyAction";
-};
-type ConsumeActionPropertyTypeNode = {
-	readonly kind: "consumeAction";
-};
-type AcquireActionPropertyTypeNode = {
-	readonly kind: "acquireAction";
-};
-type PropertyElementTypeNode = PrimitivePropertyTypeNode | EnumPropertyTypeNode | RefPropertyTypeNode | InlinePropertyTypeNode | VerifyActionPropertyTypeNode | ConsumeActionPropertyTypeNode | AcquireActionPropertyTypeNode;
-type ListPropertyTypeNode<TElement extends PropertyElementTypeNode | InlineElementTypeNode = PropertyElementTypeNode | InlineElementTypeNode> = {
-	readonly kind: "list";
-	readonly elementType: TElement;
-};
-type PropertyTypeNode = PropertyElementTypeNode | LocalizedStringPropertyTypeNode | ListPropertyTypeNode;
-type PropertyValueOf<T> = T extends PropertySpec<infer TValue, boolean, PropertyTypeNode> ? TValue : FileDomainPropertyValueDto;
-type IsRequiredProperty<T> = T extends PropertySpec<FileDomainPropertyValueDto, true, PropertyTypeNode, true> ? false : T extends PropertySpec<FileDomainPropertyValueDto, true, PropertyTypeNode> ? true : false;
-interface PropertySpec<TValue extends FileDomainPropertyValueDto = FileDomainPropertyValueDto, TRequired extends boolean = boolean, TNode extends PropertyTypeNode = PropertyTypeNode, TUserData extends boolean = boolean> {
-	readonly __brand: "PropertySpec";
-	readonly __value?: TValue;
-	readonly __required?: TRequired;
-	readonly __userData?: TUserData;
-	readonly type: TNode;
-	readonly requirement: FileRequirementDto;
-	readonly bindingHint?: BindingHintKind;
-	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
-	localizedDisplayOf(display: LocalizedDisplaySnapshotDto): PropertySpec<TValue, TRequired, TNode, TUserData>;
-	display(display: LocalizedDisplaySnapshotDto): PropertySpec<TValue, TRequired, TNode, TUserData>;
-	required(): PropertySpec<TValue, true, TNode, TUserData>;
-	requiredWhen(condition: RequirementCondition, requiredWhenMet?: boolean): PropertySpec<TValue, false, TNode, TUserData>;
-	optionalWhen(condition: RequirementCondition): PropertySpec<TValue, false, TNode, TUserData>;
-	masterData(): PropertySpec<TValue, TRequired, TNode, false>;
-	userData(): PropertySpec<TValue, TRequired, TNode, true>;
-	assetDelivery(): PropertySpec<TValue, TRequired, TNode, false>;
-}
-type InlineElementSpec = InlineElementTypeNode;
-export declare const PT: {
-	readonly string: () => PropertySpec<string, false, PrimitivePropertyTypeNode, false>;
-	readonly int32: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
-	readonly int64: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
-	readonly float32: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
-	readonly float64: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
-	readonly bool: () => PropertySpec<boolean, false, PrimitivePropertyTypeNode, false>;
-	readonly timestamp: () => PropertySpec<string, false, PrimitivePropertyTypeNode, false>;
-	/** Text per locale, delivered to the client as an asset: only `.assetDelivery()` is accepted. */
-	readonly localizedString: () => PropertySpec<LocalizedStringValue, false, LocalizedStringPropertyTypeNode, false>;
-	readonly enum: <T extends string>(...values: readonly T[]) => PropertySpec<T, false, EnumPropertyTypeNode, false>;
-	readonly ref: (target: LazyDomainTypeTarget) => PropertySpec<string, false, RefPropertyTypeNode, false>;
-	readonly inline: (target: LazyDomainTypeTarget) => PropertySpec<FileDomainPropertyValueDto, false, InlinePropertyTypeNode, false>;
-	readonly inlineElement: (schema: InlineElementDef) => InlineElementSpec;
-	readonly listOf: <TElement extends PropertySpec<FileDomainPropertyValueDto, boolean, PropertyElementTypeNode> | InlineElementSpec>(element: TElement) => PropertySpec<FileDomainPropertyValueDto, false, ListPropertyTypeNode, false>;
-	readonly verifyAction: () => PropertySpec<FileDomainPropertyValueDto, false, VerifyActionPropertyTypeNode, false>;
-	readonly consumeAction: () => PropertySpec<FileDomainPropertyValueDto, false, ConsumeActionPropertyTypeNode, false>;
-	readonly acquireAction: () => PropertySpec<FileDomainPropertyValueDto, false, AcquireActionPropertyTypeNode, false>;
-};
-type ConditionScalar = string | number | boolean;
-/** The signatures refuse the shapes the stored-condition parser rejects: a non-scalar comparison value and an empty junction. */
-export declare const Cond: {
-	readonly eq: (propertyName: string, value: ConditionScalar) => RequirementCondition;
-	readonly neq: (propertyName: string, value: ConditionScalar) => RequirementCondition;
-	readonly isSet: (propertyName: string) => RequirementCondition;
-	readonly isNotSet: (propertyName: string) => RequirementCondition;
-	readonly not: (condition: RequirementCondition) => RequirementCondition;
-	readonly and: (conditions_0: RequirementCondition, ...conditions: RequirementCondition[]) => RequirementCondition;
-	readonly or: (conditions_0: RequirementCondition, ...conditions: RequirementCondition[]) => RequirementCondition;
-	readonly gt: (propertyName: string, value: number) => RequirementCondition;
-	readonly lt: (propertyName: string, value: number) => RequirementCondition;
-	readonly gte: (propertyName: string, value: number) => RequirementCondition;
-	readonly lte: (propertyName: string, value: number) => RequirementCondition;
-};
-type UiLiteralValue = string | number | boolean | null;
-type UiTemplateText = string | LocalizedStringValue;
-type UiImageMode = UiImageModeSnapshotDto;
-type UiTableBandEdge = "lower" | "upper";
-/**
- * `TName` is the property names a source may read from the component's row. Each helper takes it from where its result goes
- * (its parameters are `NoInfer`), so `defineUiComponent`'s target passes its names down to `UiSource.prop(...)`, and a stale
- * name fails on its own literal. A helper whose result goes nowhere typed names no property.
- */
-export type UiPropertySourceSpec<TName extends string = string> = {
-	readonly kind: "property";
-	readonly propertyName: TName;
-} | {
-	readonly kind: "inheritedProperty";
-	readonly propertyId: string;
-};
-type UiTableBandRef = {
-	readonly by: "target";
-	readonly sourceType: LazyDomainTypeTarget;
-	readonly tablePropertyName: string;
-} | {
-	readonly by: "id";
-	readonly sourceDomainTypeId: string;
-	readonly tablePropertyId: string;
-};
-type UiTableBandSourceSpec<TName extends string = string> = {
-	readonly kind: "tableBand";
-	readonly table: UiTableBandRef;
-	readonly position: UiPropertySourceSpec<TName>;
-	readonly edge: UiTableBandEdge;
-};
-export type UiValueSourceSpec<TName extends string = string> = UiPropertySourceSpec<TName> | {
-	readonly kind: "literal";
-	readonly value: UiLiteralValue;
-};
-interface UiForeignRowSourceSpec {
-	readonly kind: "foreignRow";
-	readonly target: LazyDomainTypeTarget;
-	readonly rowId: string;
-	readonly rowPropertyName: string;
-}
-type UiConditionOperandSpec<TName extends string = string> = UiValueSourceSpec<TName> | UiForeignRowSourceSpec;
-type UiGaugeBoundSourceSpec<TName extends string = string> = UiValueSourceSpec<TName> | UiTableBandSourceSpec<TName>;
-export type UiConditionSpec<TName extends string = string> = {
-	readonly kind: "truthy";
-	readonly source: UiConditionOperandSpec<TName>;
-} | {
-	readonly kind: "comparison";
-	readonly operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
-	readonly lhs: UiConditionOperandSpec<TName>;
-	readonly rhs: UiConditionOperandSpec<TName>;
-} | {
-	readonly kind: "and";
-	readonly children: readonly UiConditionSpec<TName>[];
-} | {
-	readonly kind: "or";
-	readonly children: readonly UiConditionSpec<TName>[];
-} | {
-	readonly kind: "not";
-	readonly child: UiConditionSpec<TName>;
-} | {
-	readonly kind: "rowElement";
-	readonly sourceTarget: MountTarget;
-	readonly list: {
-		readonly by: "name";
-		readonly listPropertyName: string;
-	} | {
-		readonly by: "id";
-		readonly propertyId: string;
-	};
-};
-interface UiItemOptions {
-	readonly name?: string;
-	readonly description?: string;
-}
-export type UiItemSpec<TName extends string = string> = ({
-	readonly kind: "label";
-	readonly componentClassName: string;
-	readonly source: UiValueSourceSpec<TName>;
-	readonly fallbackText?: string;
-} & UiItemOptions) | ({
-	readonly kind: "value";
-	readonly componentClassName: string;
-	readonly source: UiPropertySourceSpec<TName>;
-} & UiItemOptions) | ({
-	readonly kind: "countdown";
-	readonly componentClassName: string;
-	readonly source: UiPropertySourceSpec<TName>;
-	readonly fallbackText?: string;
-} & UiItemOptions) | ({
-	readonly kind: "image";
-	readonly componentClassName: string;
-	readonly source: UiValueSourceSpec<TName>;
-	readonly imageMode: UiImageMode;
-	readonly fallback?: string;
-} & UiItemOptions) | ({
-	readonly kind: "gauge";
-	readonly componentClassName: string;
-	readonly current: UiValueSourceSpec<TName>;
-	readonly max: UiGaugeBoundSourceSpec<TName>;
-	readonly min?: UiGaugeBoundSourceSpec<TName>;
-	readonly clamp?: boolean;
-} & UiItemOptions) | ({
-	readonly kind: "buttonAction";
-	readonly componentClassName: string;
-	readonly methodName: string;
-	readonly arguments?: Readonly<Record<string, UiValueSourceSpec<TName>>>;
-} & UiItemOptions) | ({
-	readonly kind: "activeToggle" | "interactable";
-	readonly componentClassName: string;
-	readonly condition: UiConditionSpec<TName>;
-} & UiItemOptions) | ({
-	readonly kind: "templateLabel";
-	readonly componentClassName: string;
-	readonly template: UiTemplateText;
-	readonly sources: Readonly<Record<string, UiValueSourceSpec<TName>>>;
-	readonly fallbackText?: string;
-} & UiItemOptions);
-declare function rowProp<TTarget extends LazyDomainTypeTarget>(target: TTarget, rowId: string, propertyName: PropertyNameOf<TTarget>): UiForeignRowSourceSpec;
-export declare const UiSource: {
-	readonly prop: <TName extends string = never>(propertyName: NoInfer<TName>) => UiPropertySourceSpec<TName>;
-	readonly inheritedProp: (propertyId: string) => Extract<UiPropertySourceSpec<never>, {
-		readonly kind: "inheritedProperty";
-	}>;
-	readonly lit: (value: UiLiteralValue) => UiValueSourceSpec<never>;
-	readonly rowProp: typeof rowProp;
-	readonly bandLower: <TName extends string = never>(sourceType: LazyDomainTypeTarget, tablePropertyName: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
-	readonly bandUpper: <TName extends string = never>(sourceType: LazyDomainTypeTarget, tablePropertyName: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
-	readonly bandLowerById: <TName extends string = never>(sourceDomainTypeId: string, tablePropertyId: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
-	readonly bandUpperById: <TName extends string = never>(sourceDomainTypeId: string, tablePropertyId: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
-};
-export declare const UiCond: {
-	readonly truthy: <TName extends string = never>(source: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly eq: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly neq: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly gt: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly gte: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly lt: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly lte: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
-	readonly and: <TName extends string = never>(...children: NoInfer<readonly UiConditionSpec<TName>[]>) => UiConditionSpec<TName>;
-	readonly or: <TName extends string = never>(...children: NoInfer<readonly UiConditionSpec<TName>[]>) => UiConditionSpec<TName>;
-	readonly not: <TName extends string = never>(child: NoInfer<UiConditionSpec<TName>>) => UiConditionSpec<TName>;
-	readonly rowElement: (sourceTarget: MountTarget, list: string | Extract<UiPropertySourceSpec, {
-		readonly kind: "inheritedProperty";
-	}>) => UiConditionSpec<never>;
-};
-export declare const UiItem: {
-	readonly label: <TName extends string = never>(componentClassName: string, source: NoInfer<UiValueSourceSpec<TName>>, options?: UiItemOptions & {
-		readonly fallbackText?: string;
-	}) => UiItemSpec<TName>;
-	readonly value: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
-	readonly countdown: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions & {
-		readonly fallbackText?: string;
-	}) => UiItemSpec<TName>;
-	readonly image: <TName extends string = never>(componentClassName: string, source: NoInfer<UiValueSourceSpec<TName>>, imageMode: UiImageMode, options?: UiItemOptions & {
-		readonly fallback?: string;
-	}) => UiItemSpec<TName>;
-	readonly gauge: <TName extends string = never>(componentClassName: string, current: NoInfer<UiValueSourceSpec<TName>>, max: NoInfer<UiGaugeBoundSourceSpec<TName>>, options?: UiItemOptions & {
-		readonly clamp?: boolean;
-		readonly min?: NoInfer<UiGaugeBoundSourceSpec<TName>>;
-	}) => UiItemSpec<TName>;
-	readonly buttonAction: <TName extends string = never>(componentClassName: string, methodName: string, args?: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions) => UiItemSpec<TName>;
-	readonly activeToggle: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
-	readonly interactable: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
-	readonly templateLabel: <TName extends string = never>(componentClassName: string, template: UiTemplateText, sources: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions & {
-		readonly fallbackText?: string;
-	}) => UiItemSpec<TName>;
-};
 interface AccountNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
@@ -5855,11 +5086,754 @@ interface ModelRef<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNam
 	readonly service: S;
 	readonly modelName: M;
 }
-interface CodeTemplateSnapshotDto {
-	readonly outputFileName: string;
-	readonly templateSource: string;
+type JsonValue = string | number | boolean | null | {
+	readonly [key: string]: JsonValue;
+} | readonly JsonValue[];
+type ResourceKindSnapshotDto = "masterData" | "userData";
+interface ExternalResourceRefSnapshotDto {
+	readonly sourcePackageId: string;
+	readonly resourceKind: ResourceKindSnapshotDto;
+	readonly resourceId: string;
 }
 type ResourceKind = "masterData" | "userData";
+type MasterResourceRef = MasterDataResourceDef | (() => MasterDataResourceDef);
+type UserResourceRef = UserDataResourceDef | (() => UserDataResourceDef);
+type AnyResourceRef = MasterResourceRef | UserResourceRef;
+type ExternalResourceRefSpec = {
+	readonly kind: "external";
+	readonly sourcePackageId: string;
+	readonly resourceKind: ResourceKind;
+	readonly resourceId: string;
+};
+type MasterDataRowScopeSpec = {
+	readonly kind: "allRows";
+} | {
+	readonly kind: "matched";
+	readonly ancestor: MasterResourceRef;
+	readonly direction: "childRefToAncestor" | "ancestorRefToChild";
+	readonly refType: LazyDomainTypeTarget;
+	readonly property: string;
+} | {
+	readonly kind: "fkFanout";
+	readonly childType: LazyDomainTypeTarget;
+	readonly fkProperty: string;
+};
+interface GrnFieldMountSpec {
+	readonly parameterName: string;
+	readonly mountedResource: MasterResourceRef | string;
+	readonly keyMappings: readonly {
+		readonly grnKeyName: string;
+		readonly sourceKeyName: string;
+	}[];
+}
+interface GrnKeyBindingSpec {
+	readonly parameterName: string;
+	readonly keyName: string;
+	readonly directive: BindingDirective;
+}
+interface MasterDataResourceCommonSpec {
+	readonly mount?: MountTarget;
+	readonly domainPropertyBindings?: UntypedBindingRecord;
+	readonly actionProgram?: ActionProgramInput;
+	readonly actionPropertyPrograms?: Readonly<Record<string, ActionProgramInput>>;
+	readonly rowScope?: MasterDataRowScopeSpec;
+	readonly resourceLink?: AnyResourceRef | ExternalResourceRefSpec;
+	readonly grnFieldMounts?: readonly GrnFieldMountSpec[];
+	readonly grnKeyBindings?: readonly GrnKeyBindingSpec[];
+	readonly children?: readonly MasterDataResourceDef[];
+}
+interface MasterDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> extends MasterDataResourceCommonSpec {
+	readonly model: ModelRef<S, M>;
+	readonly bindings?: BindingRecord<ModelSchemaOf<S, M>>;
+	readonly arrayChildren?: Partial<Record<ArrayPropertyNameOf<ModelSchemaOf<S, M>> | (string & {}), readonly MasterDataResourceDef[]>>;
+}
+interface MasterDataResourceDefSpec extends MasterDataResourceCommonSpec {
+	readonly model: {
+		readonly service: string;
+		readonly modelName: string;
+	};
+	readonly bindings?: Record<string, unknown>;
+	readonly arrayChildren?: Readonly<Record<string, readonly MasterDataResourceDef[] | undefined>>;
+}
+export interface MasterDataResourceDef {
+	readonly kind: "masterDataResourceDef";
+	readonly spec: MasterDataResourceDefSpec;
+}
+export declare function defineMasterDataResource<S extends Gs2ServiceName, M extends ModelNameOf<S>>(spec: MasterDataResourceSpec<S, M>): MasterDataResourceDef;
+interface GrnRefBindingSpec {
+	readonly parameterName: string;
+	readonly grnFormat: string;
+	readonly keyMappings: readonly {
+		readonly extractedKeyName: string;
+		readonly target: LazyDomainTypeTarget;
+		readonly targetKeyProperty: string;
+	}[];
+}
+interface ModelArrayDecodeBindingSpec {
+	readonly parameterName: string;
+	readonly target: LazyDomainTypeTarget;
+	readonly targetListProperty: string;
+	readonly fieldMappings: readonly {
+		readonly fieldName: string;
+		readonly targetProperty: string;
+	}[];
+	readonly idSourceField?: string;
+}
+interface ArrayMembershipMappingSpec {
+	readonly parameterName: string;
+	readonly child: LazyDomainTypeTarget;
+	readonly targetKeyProperty: string;
+	readonly targetProperty: string;
+}
+interface ElementProjectionBindingSpec {
+	readonly parameterName: string;
+	readonly target: LazyDomainTypeTarget;
+	readonly entries: readonly {
+		readonly selectors: readonly {
+			readonly fieldName: string;
+			readonly value: JsonValue;
+		}[];
+		readonly projections: readonly {
+			readonly fieldName: string;
+			readonly targetProperty: string;
+		}[];
+	}[];
+}
+interface TransformDecodeBindingSpec {
+	readonly parameterName: string;
+	readonly target: LazyDomainTypeTarget;
+	readonly targetListProperty: string;
+	readonly entries: readonly {
+		readonly transform?: LazyActionTransformRef;
+		readonly transformPackageId?: string;
+		readonly transformId?: string;
+		readonly arguments: readonly {
+			readonly parameterName: string;
+			readonly source: {
+				readonly kind: "domainProperty";
+				readonly propertyName: string;
+			} | {
+				readonly kind: "static";
+				readonly value: JsonValue;
+			};
+		}[];
+	}[];
+}
+interface KeyProjectionBindingSpec {
+	readonly parameterName: string;
+	readonly target: LazyDomainTypeTarget;
+	readonly targetProperty: string;
+}
+interface UserDataResourceCommonSpec {
+	readonly mount?: LazyDomainTypeTarget;
+	readonly linkedMaster?: MasterResourceRef | string;
+	readonly existenceProperty?: string;
+	readonly domainPropertyBindings?: UntypedBindingRecord;
+	readonly grnRefBindings?: readonly GrnRefBindingSpec[];
+	readonly modelArrayDecodeBindings?: readonly ModelArrayDecodeBindingSpec[];
+	readonly arrayMembershipMappings?: readonly ArrayMembershipMappingSpec[];
+	readonly elementProjectionBindings?: readonly ElementProjectionBindingSpec[];
+	readonly transformDecodeBindings?: readonly TransformDecodeBindingSpec[];
+	readonly keyProjectionBindings?: readonly KeyProjectionBindingSpec[];
+	readonly children?: readonly UserDataResourceDef[];
+}
+interface UserDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> extends UserDataResourceCommonSpec {
+	readonly model: ModelRef<S, M>;
+	readonly bindings?: BindingRecord<ModelSchemaOf<S, M>>;
+}
+interface UserDataResourceDefSpec extends UserDataResourceCommonSpec {
+	readonly model: {
+		readonly service: string;
+		readonly modelName: string;
+	};
+	readonly bindings?: Record<string, unknown>;
+}
+export interface UserDataResourceDef {
+	readonly kind: "userDataResourceDef";
+	readonly spec: UserDataResourceDefSpec;
+}
+export declare function defineUserDataResource<S extends Gs2ServiceName, M extends ModelNameOf<S>>(spec: UserDataResourceSpec<S, M>): UserDataResourceDef;
+type BindingSourceScopeSpec = {
+	readonly kind: "parent";
+} | {
+	readonly kind: "dependencyResource";
+	readonly sourcePackageId: string;
+	readonly resourceKind: "masterData" | "userData";
+	readonly resourceId: string;
+};
+interface BindingSourceDirectTerminal {
+	readonly kind: "direct";
+	readonly target: MountTarget;
+	readonly propertyName: string;
+}
+interface BindingSourceIdRefHop {
+	readonly refPropertyName: string;
+	readonly target: LazyDomainTypeTarget;
+}
+interface BindingSourceIdRefTerminal {
+	readonly kind: "idRef";
+	readonly origin: LazyDomainTypeTarget;
+	readonly refChain: readonly [
+		BindingSourceIdRefHop,
+		...BindingSourceIdRefHop[]
+	];
+	readonly propertyName: string;
+}
+interface BindingSourceSpec {
+	readonly scopes: readonly BindingSourceScopeSpec[];
+	readonly terminal: BindingSourceDirectTerminal | BindingSourceIdRefTerminal;
+}
+export type StaticBindingDirective<T = unknown> = {
+	readonly __brand: "BindingDirective";
+	readonly kind: "static";
+	readonly value: T;
+};
+type RuntimeBindingDirective = {
+	readonly __brand: "BindingDirective";
+} & ({
+	readonly kind: "domainProperty";
+	readonly source: BindingSourceSpec;
+} | {
+	readonly kind: "domainPropertyKey";
+	readonly source: BindingSourceSpec;
+	readonly suffix: string;
+} | {
+	readonly kind: "skip";
+} | {
+	readonly kind: "null";
+} | {
+	readonly kind: "expression";
+	readonly expression: string;
+} | {
+	readonly kind: "resourceKey";
+} | {
+	readonly kind: "placeholder";
+	readonly value: string;
+} | {
+	readonly kind: "domainProperties";
+	readonly sources: readonly BindingSourceSpec[];
+});
+type StaticBindingValueInner<T> = T extends readonly (infer Item)[] ? readonly StaticBindingValue<Item>[] | null : T extends object ? {
+	readonly [K in keyof T]: StaticBindingValue<T[K]>;
+} | null : T | null;
+type StaticBindingValue<T> = StaticBindingValueInner<Exclude<T, undefined>>;
+type BindingDirective<T = unknown> = StaticBindingDirective<StaticBindingValue<T>> | RuntimeBindingDirective;
+type BindingRecord<S> = {
+	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? BindingDirective<S[K]> : NonNullable<S[K]> extends object ? BindingDirective<S[K]> | BindingRecord<NonNullable<S[K]>> : BindingDirective<S[K]>;
+};
+type UntypedBindingRecord = {
+	readonly [parameterName: string]: BindingDirective | UntypedBindingRecord | undefined;
+};
+type ArrayPropertyNameOf<S> = keyof {
+	[K in keyof S & string as NonNullable<S[K]> extends readonly unknown[] ? K : never]: 0;
+} & string;
+interface SourceHelper {
+	direct<TTarget extends MountTarget>(target: TTarget, propertyName: PropertyNameOf<TTarget> | PropertyIdText): BindingSourceSpec;
+	idRef(origin: LazyDomainTypeTarget, refChain: readonly [
+		BindingSourceIdRefHop,
+		...BindingSourceIdRefHop[]
+	], propertyName: string): BindingSourceSpec;
+	parent(innerSource: BindingSourceSpec): BindingSourceSpec;
+	dependencyResource(sourcePackageId: string, resourceKind: "masterData" | "userData", resourceId: string, innerSource: BindingSourceSpec): BindingSourceSpec;
+}
+export declare const Source: SourceHelper;
+type WidenLiteral<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T;
+export declare const Bind: {
+	readonly static: <T>(value: T) => StaticBindingDirective<WidenLiteral<T>>;
+	readonly domainProperty: (source: BindingSourceSpec) => RuntimeBindingDirective;
+	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
+	readonly skip: () => RuntimeBindingDirective;
+	readonly null: () => RuntimeBindingDirective;
+	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Record<TName, RuntimeBindingDirective>>;
+	readonly expression: (expression: string) => RuntimeBindingDirective;
+	readonly resourceKey: () => RuntimeBindingDirective;
+	readonly placeholder: (value: string) => RuntimeBindingDirective;
+	readonly domainProperties: (sources: readonly BindingSourceSpec[]) => RuntimeBindingDirective;
+};
+type TransformTargetSpec = {
+	readonly kind: "local";
+	readonly transform: LazyActionTransformRef;
+} | {
+	readonly kind: "selected";
+	readonly transformPackageId: string;
+	readonly transformId: string;
+};
+type TransformArgumentSourceSpec = {
+	readonly kind: "static";
+	readonly value: JsonValue;
+} | {
+	readonly kind: "domainProperty";
+	readonly source: BindingSourceSpec;
+} | {
+	readonly kind: "actionLiteral";
+	readonly value: JsonValue;
+} | {
+	readonly kind: "placeholder";
+	readonly value: string;
+} | {
+	readonly kind: "actionTransformRef";
+	readonly invocation: TransformInvocationSpec;
+};
+interface TransformArgumentSpec {
+	readonly parameterName: string;
+	readonly source: TransformArgumentSourceSpec;
+}
+interface TransformInvocationSpec {
+	readonly target: TransformTargetSpec;
+	readonly arguments: readonly TransformArgumentSpec[];
+}
+type ActionProgramInput = {
+	readonly kind: "concrete";
+	readonly actionName: string;
+	readonly requestBindings: UntypedBindingRecord;
+} | {
+	readonly kind: "domainProperty";
+	readonly source?: BindingSourceSpec;
+} | {
+	readonly kind: "transform";
+	readonly invocation: TransformInvocationSpec;
+} | {
+	readonly kind: "transformEntries";
+	readonly entries: readonly TransformInvocationSpec[];
+};
+interface ArgHelper {
+	static(parameterName: string, value: JsonValue): TransformArgumentSpec;
+	domainProperty(parameterName: string, source: BindingSourceSpec): TransformArgumentSpec;
+	actionLiteral(parameterName: string, value: JsonValue): TransformArgumentSpec;
+	actionTransformRef(parameterName: string, target: LazyActionTransformRef, args: readonly TransformArgumentSpec[]): TransformArgumentSpec;
+	actionTransformRef(parameterName: string, transformPackageId: string, transformId: string, args?: readonly TransformArgumentSpec[]): TransformArgumentSpec;
+	placeholder(parameterName: string, value: string): TransformArgumentSpec;
+}
+export declare const Arg: ArgHelper;
+interface ActionProgramHelper {
+	concrete(actionName: string, requestBindings: UntypedBindingRecord): ActionProgramInput;
+	domainProperty(source?: BindingSourceSpec): ActionProgramInput;
+	transform(target: LazyActionTransformRef, args: readonly TransformArgumentSpec[]): ActionProgramInput;
+	transform(transformPackageId: string, transformId: string, args?: readonly TransformArgumentSpec[]): ActionProgramInput;
+	transformEntry(target: LazyActionTransformRef, args: readonly TransformArgumentSpec[]): TransformInvocationSpec;
+	transformEntry(transformPackageId: string, transformId: string, args?: readonly TransformArgumentSpec[]): TransformInvocationSpec;
+	transformEntries(entries: readonly TransformInvocationSpec[]): ActionProgramInput;
+}
+export declare const ActionProgram: ActionProgramHelper;
+type OutputParameterMappingSpec = {
+	readonly kind: "parameter";
+	readonly sourceParameter: string;
+} | {
+	readonly kind: "static";
+	readonly value: JsonValue;
+} | {
+	readonly kind: "placeholder";
+	readonly value: string;
+} | {
+	readonly kind: "resourceKey";
+} | {
+	readonly kind: "mountedResourceProperty";
+	readonly resource: AnyResourceRef | ExternalResourceRefSpec;
+	readonly keyPropertyName?: string;
+};
+export declare const OutputMap: {
+	readonly parameter: (sourceParameter: string) => OutputParameterMappingSpec;
+	readonly static: (value: JsonValue) => OutputParameterMappingSpec;
+	readonly placeholder: (value: string) => OutputParameterMappingSpec;
+	readonly resourceKey: () => OutputParameterMappingSpec;
+	readonly mountedResourceProperty: (resource: AnyResourceRef | ExternalResourceRefSpec, keyPropertyName?: string) => OutputParameterMappingSpec;
+};
+type ComparisonOperatorSnapshotDto = "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+type RequirementConditionSnapshotDto = {
+	readonly kind: "eq" | "neq";
+	readonly propertyName: string;
+	readonly value: string | number | boolean;
+} | {
+	readonly kind: "gt" | "gte" | "lt" | "lte";
+	readonly propertyName: string;
+	readonly value: number;
+} | {
+	readonly kind: "isSet" | "isNotSet";
+	readonly propertyName: string;
+} | {
+	readonly kind: "and";
+	readonly children: readonly RequirementConditionSnapshotDto[];
+} | {
+	readonly kind: "or";
+	readonly children: readonly RequirementConditionSnapshotDto[];
+} | {
+	readonly kind: "not";
+	readonly child: RequirementConditionSnapshotDto;
+};
+type RequirementSnapshotDto = {
+	readonly kind: "always";
+} | {
+	readonly kind: "never";
+} | {
+	readonly kind: "conditional";
+	readonly condition: RequirementConditionSnapshotDto;
+	readonly requiredWhenMet: boolean;
+};
+type ActionCategorySnapshotDto = "verify" | "consume" | "acquire";
+interface LocalizedDisplayEntrySnapshotDto {
+	readonly label?: string;
+	readonly description?: string;
+	readonly unit?: string;
+}
+interface LocalizedDisplaySnapshotDto {
+	readonly [locale: string]: LocalizedDisplayEntrySnapshotDto;
+}
+type DomainPropertyValueSnapshotDto = JsonValue;
+type UiImageModeSnapshotDto = "spriteResourcePath" | "addressableKey" | "url" | "assetReference";
+type FileRequirementDto = RequirementSnapshotDto;
+type FileDomainPropertyValueDto = DomainPropertyValueSnapshotDto;
+declare const PRIMITIVE_TYPES: {
+	readonly kinds: readonly ("string" | "int32" | "int64" | "float32" | "float64" | "bool" | "timestamp")[];
+	has(value: unknown): value is "string" | "int32" | "int64" | "float32" | "float64" | "bool" | "timestamp";
+};
+type PrimitiveTypeKind = (typeof PRIMITIVE_TYPES.kinds)[number];
+declare const COMPARISON_OPS: {
+	readonly kinds: readonly ("eq" | "neq" | "gt" | "gte" | "lt" | "lte")[];
+	has(value: unknown): value is "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+};
+type ComparisonOp = (typeof COMPARISON_OPS.kinds)[number];
+type EqualityComparisonOp = Extract<ComparisonOp, "eq" | "neq">;
+type OrderingComparisonOp = Exclude<ComparisonOp, EqualityComparisonOp>;
+interface AndCondition<TCondition> {
+	readonly kind: "and";
+	readonly children: readonly TCondition[];
+}
+interface OrCondition<TCondition> {
+	readonly kind: "or";
+	readonly children: readonly TCondition[];
+}
+interface NotCondition<TCondition> {
+	readonly kind: "not";
+	readonly child: TCondition;
+}
+type ConditionPropertyName = string;
+type RequirementCondition = {
+	readonly kind: EqualityComparisonOp;
+	readonly propertyName: ConditionPropertyName;
+	readonly value: string | number | boolean;
+} | {
+	readonly kind: OrderingComparisonOp;
+	readonly propertyName: ConditionPropertyName;
+	readonly value: number;
+} | {
+	readonly kind: "isSet" | "isNotSet";
+	readonly propertyName: ConditionPropertyName;
+} | AndCondition<RequirementCondition> | OrCondition<RequirementCondition> | NotCondition<RequirementCondition>;
+declare const BINDING_HINT_KINDS: {
+	readonly kinds: readonly ("none" | "masterData" | "userData" | "assetDelivery")[];
+	has(value: unknown): value is "none" | "masterData" | "userData" | "assetDelivery";
+};
+type BindingHintKind = (typeof BINDING_HINT_KINDS.kinds)[number];
+/** An instance value of `PT.localizedString`: non-empty text per locale, such as `{ ja: "森の巡回", en: "Forest Patrol" }`. */
+export type LocalizedStringValue = {
+	readonly [locale: string]: string;
+};
+type PrimitivePropertyTypeNode = {
+	readonly kind: "primitive";
+	readonly primitiveType: PrimitiveTypeKind;
+};
+type LocalizedStringPropertyTypeNode = {
+	readonly kind: "localizedString";
+};
+type EnumPropertyTypeNode = {
+	readonly kind: "enum";
+	readonly values: readonly string[];
+};
+type RefPropertyTypeNode = {
+	readonly kind: "ref";
+	readonly target: LazyDomainTypeTarget;
+};
+type InlinePropertyTypeNode = {
+	readonly kind: "inline";
+	readonly target: LazyDomainTypeTarget;
+};
+type InlineElementTypeNode = {
+	readonly kind: "inlineElement";
+	readonly schema: InlineElementDef;
+};
+type VerifyActionPropertyTypeNode = {
+	readonly kind: "verifyAction";
+};
+type ConsumeActionPropertyTypeNode = {
+	readonly kind: "consumeAction";
+};
+type AcquireActionPropertyTypeNode = {
+	readonly kind: "acquireAction";
+};
+type PropertyElementTypeNode = PrimitivePropertyTypeNode | EnumPropertyTypeNode | RefPropertyTypeNode | InlinePropertyTypeNode | VerifyActionPropertyTypeNode | ConsumeActionPropertyTypeNode | AcquireActionPropertyTypeNode;
+type ListPropertyTypeNode<TElement extends PropertyElementTypeNode | InlineElementTypeNode = PropertyElementTypeNode | InlineElementTypeNode> = {
+	readonly kind: "list";
+	readonly elementType: TElement;
+};
+type PropertyTypeNode = PropertyElementTypeNode | LocalizedStringPropertyTypeNode | ListPropertyTypeNode;
+type PropertyValueOf<T> = T extends PropertySpec<infer TValue, boolean, PropertyTypeNode> ? TValue : FileDomainPropertyValueDto;
+type IsRequiredProperty<T> = T extends PropertySpec<FileDomainPropertyValueDto, true, PropertyTypeNode, true> ? false : T extends PropertySpec<FileDomainPropertyValueDto, true, PropertyTypeNode> ? true : false;
+interface PropertySpec<TValue extends FileDomainPropertyValueDto = FileDomainPropertyValueDto, TRequired extends boolean = boolean, TNode extends PropertyTypeNode = PropertyTypeNode, TUserData extends boolean = boolean> {
+	readonly __brand: "PropertySpec";
+	readonly __value?: TValue;
+	readonly __required?: TRequired;
+	readonly __userData?: TUserData;
+	readonly type: TNode;
+	readonly requirement: FileRequirementDto;
+	readonly bindingHint?: BindingHintKind;
+	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
+	localizedDisplayOf(display: LocalizedDisplaySnapshotDto): PropertySpec<TValue, TRequired, TNode, TUserData>;
+	display(display: LocalizedDisplaySnapshotDto): PropertySpec<TValue, TRequired, TNode, TUserData>;
+	required(): PropertySpec<TValue, true, TNode, TUserData>;
+	requiredWhen(condition: RequirementCondition, requiredWhenMet?: boolean): PropertySpec<TValue, false, TNode, TUserData>;
+	optionalWhen(condition: RequirementCondition): PropertySpec<TValue, false, TNode, TUserData>;
+	masterData(): PropertySpec<TValue, TRequired, TNode, false>;
+	userData(): PropertySpec<TValue, TRequired, TNode, true>;
+	assetDelivery(): PropertySpec<TValue, TRequired, TNode, false>;
+}
+export declare const PT: {
+	readonly string: () => PropertySpec<string, false, PrimitivePropertyTypeNode, false>;
+	readonly int32: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
+	readonly int64: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
+	readonly float32: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
+	readonly float64: () => PropertySpec<number, false, PrimitivePropertyTypeNode, false>;
+	readonly bool: () => PropertySpec<boolean, false, PrimitivePropertyTypeNode, false>;
+	readonly timestamp: () => PropertySpec<string, false, PrimitivePropertyTypeNode, false>;
+	/** Text per locale, delivered to the client as an asset: only `.assetDelivery()` is accepted. */
+	readonly localizedString: () => PropertySpec<LocalizedStringValue, false, LocalizedStringPropertyTypeNode, false>;
+	readonly enum: <T extends string>(...values: readonly T[]) => PropertySpec<T, false, EnumPropertyTypeNode, false>;
+	readonly ref: (target: LazyDomainTypeTarget) => PropertySpec<string, false, RefPropertyTypeNode, false>;
+	readonly inline: (target: LazyDomainTypeTarget) => PropertySpec<FileDomainPropertyValueDto, false, InlinePropertyTypeNode, false>;
+	readonly inlineElement: (schema: InlineElementDef) => InlineElementTypeNode;
+	readonly listOf: <TElement extends PropertySpec<FileDomainPropertyValueDto, boolean, PropertyElementTypeNode> | InlineElementTypeNode>(element: TElement) => PropertySpec<FileDomainPropertyValueDto, false, ListPropertyTypeNode, false>;
+	readonly verifyAction: () => PropertySpec<FileDomainPropertyValueDto, false, VerifyActionPropertyTypeNode, false>;
+	readonly consumeAction: () => PropertySpec<FileDomainPropertyValueDto, false, ConsumeActionPropertyTypeNode, false>;
+	readonly acquireAction: () => PropertySpec<FileDomainPropertyValueDto, false, AcquireActionPropertyTypeNode, false>;
+};
+type ConditionScalar = string | number | boolean;
+/** The signatures refuse the shapes the stored-condition parser rejects: a non-scalar comparison value and an empty junction. */
+export declare const Cond: {
+	readonly eq: (propertyName: string, value: ConditionScalar) => RequirementCondition;
+	readonly neq: (propertyName: string, value: ConditionScalar) => RequirementCondition;
+	readonly isSet: (propertyName: string) => RequirementCondition;
+	readonly isNotSet: (propertyName: string) => RequirementCondition;
+	readonly not: (condition: RequirementCondition) => RequirementCondition;
+	readonly and: (conditions_0: RequirementCondition, ...conditions: RequirementCondition[]) => RequirementCondition;
+	readonly or: (conditions_0: RequirementCondition, ...conditions: RequirementCondition[]) => RequirementCondition;
+	readonly gt: (propertyName: string, value: number) => RequirementCondition;
+	readonly lt: (propertyName: string, value: number) => RequirementCondition;
+	readonly gte: (propertyName: string, value: number) => RequirementCondition;
+	readonly lte: (propertyName: string, value: number) => RequirementCondition;
+};
+interface ActionTransformConditionSpec {
+	readonly sourceParameter: string;
+	readonly operator: ComparisonOperatorSnapshotDto;
+	readonly value: JsonValue;
+}
+type DelegationArgSpec = {
+	readonly kind: "parameter";
+	readonly sourceParameter: string;
+} | {
+	readonly kind: "static";
+	readonly value: JsonValue;
+};
+interface ActionTransformDirectOutputSpec {
+	readonly kind: "direct";
+	readonly actionName: string;
+	readonly resource?: AnyResourceRef | ExternalResourceRefSpec;
+	readonly conditions?: readonly ActionTransformConditionSpec[];
+	readonly parameterMappings?: Readonly<Record<string, OutputParameterMappingSpec>>;
+}
+type DelegationTargetSpec = ActionTransformDef | (() => ActionTransformDef) | {
+	readonly transformPackageId: string;
+	readonly transformId: string;
+};
+interface ActionTransformDelegationOutputSpec {
+	readonly kind: "delegation";
+	readonly target: DelegationTargetSpec;
+	readonly conditions?: readonly ActionTransformConditionSpec[];
+	readonly arguments?: Readonly<Record<string, DelegationArgSpec>>;
+}
+type ActionTransformOutputSpec = ActionTransformDirectOutputSpec | ActionTransformDelegationOutputSpec;
+interface ActionTransformParameterSpec {
+	readonly type: PropertySpec;
+	readonly description?: string;
+	readonly required?: boolean;
+}
+export interface ActionTransformSpec {
+	readonly category: ActionCategorySnapshotDto;
+	readonly parameters?: Readonly<Record<string, ActionTransformParameterSpec>>;
+	readonly outputs: readonly ActionTransformOutputSpec[];
+}
+export interface ActionTransformDef<TName extends string = string> {
+	readonly kind: "actionTransformDef";
+	readonly name: TName;
+	readonly spec: ActionTransformSpec;
+}
+type LazyActionTransformRef = ActionTransformDef | (() => ActionTransformDef);
+export declare function defineActionTransform<TName extends string>(name: TName, spec: ActionTransformSpec): ActionTransformDef<TName>;
+interface DelegatedActionTarget {
+	readonly targetResource: ExternalResourceRefSnapshotDto;
+	readonly targetActionKey: string;
+}
+type PublishedDelegatedActionParameters = Readonly<Record<string, {
+	readonly type: string;
+	readonly required: boolean;
+}>>;
+interface PublishedDelegatedAction {
+	readonly targetResource: Omit<ExternalResourceRefSnapshotDto, "resourceKind"> & {
+		readonly resourceKind: string;
+	};
+	readonly targetActionKey: string;
+	/**
+	 * What a button's `args` gives; the method fills every other parameter of the action. Absent for an action that does not resolve
+	 * or is blocked, for the actions of inline schemas, and from older surfaces.
+	 */
+	readonly parameters?: PublishedDelegatedActionParameters;
+}
+interface PublishedUiComponentItem {
+	readonly kind: string;
+	readonly name: string;
+	readonly packageId: string;
+	readonly method?: string;
+}
+interface PublishedInlineElementSchema {
+	readonly properties: Readonly<Record<string, string>>;
+	readonly elementKey: readonly string[] | null;
+	readonly delegatedActions?: DependencySurfaceType["delegatedActions"];
+	readonly inlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
+	readonly uiComponents?: Readonly<Record<string, PublishedUiComponentItem>>;
+}
+type PublishedRequirementCondition = {
+	readonly kind: string;
+	readonly propertyName: string;
+	readonly value?: string | number | boolean;
+} | {
+	readonly kind: string;
+	readonly children: readonly PublishedRequirementCondition[];
+} | {
+	readonly kind: string;
+	readonly child: PublishedRequirementCondition;
+};
+interface PublishedPropertyDetail {
+	readonly type: string;
+	/** `always`, `never` or `conditional`. */
+	readonly requirement: string;
+	/** Only for a `conditional` requirement: its condition and `requiredWhenMet`, as `requiredWhen` takes them. */
+	readonly condition?: PublishedRequirementCondition;
+	readonly requiredWhenMet?: boolean;
+	/** `none`, `masterData`, `userData` or `assetDelivery`. */
+	readonly bindingHint: string;
+	readonly display?: LocalizedDisplaySnapshotDto;
+}
+interface PublishedTransformParameter {
+	readonly type: string;
+	readonly required: boolean;
+	readonly description?: string;
+}
+interface PublishedTransformSignature {
+	readonly category: string;
+	readonly parameters: Readonly<Record<string, PublishedTransformParameter>>;
+}
+interface PublishedResourceMounts {
+	readonly masterData: readonly string[];
+	readonly userData: readonly string[];
+}
+interface DependencySurfaceType {
+	/** Keep the declaring id for direct-source links even when canonical identity belongs to another package. */
+	readonly id: string;
+	readonly singleEntry: boolean;
+	/**
+	 * The one row id of a single-entry type, which generated Handlers hold and `UiSource.rowProp` must name; an overlay rename keeps
+	 * it. Absent for other types and from older surfaces.
+	 */
+	readonly singleEntryRowId?: string;
+	/** Preserve canonical identity across re-exporting overlays. */
+	readonly canonicalPackageId: string;
+	readonly canonicalTypeId: string;
+	/** Effective names and IDs, including inherited and aliased properties, for read-only lookup. */
+	readonly properties: Readonly<Record<string, string>>;
+	/** Absent from surfaces written before property details were published. */
+	readonly propertyDetails?: Readonly<Record<string, PublishedPropertyDetail>>;
+	/** Effective action targets include inherited registrations selected by compilation. */
+	readonly delegatedActions?: Readonly<Record<string, PublishedDelegatedAction>>;
+	/** Each owned schema is nested under its declaring property, never a separate type. */
+	readonly inlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
+	/**
+	 * The effective row order in an overlay's `sort` form: `key` null for the id, `direction` `asc` or `desc` (a string, as JSON imports
+	 * widen it). Absent for id ascending and from older surfaces.
+	 */
+	readonly sort?: {
+		readonly key: string | null;
+		readonly direction: string;
+	};
+	/**
+	 * Ids of the rows the package itself ships of the type, sorted; empty when it ships none. Other packages of the lineage list
+	 * theirs in their own surfaces. Absent from surfaces written before rows were published.
+	 */
+	readonly shippedRowIds?: readonly string[];
+	/**
+	 * The UI items of the type by class name, the dependency's own and those of the packages it overlays. Code generation gives
+	 * every item of a lineage a class named after the type's one generated name, so an overlay's item replaces an item of the
+	 * same class name. Absent from surfaces written before UI components were published.
+	 */
+	readonly uiComponents?: Readonly<Record<string, PublishedUiComponentItem>>;
+	/**
+	 * The class names of the Handlers Unity code generation writes for the rows of the type (`<Type>Handler`, `<Type>ListHandler`,
+	 * `<Type>ListItemHandler`, `<Type>ListBy<Ref>Handler`), judged on the package and its dependencies. Empty when it writes none, so
+	 * no UI component on the type and no `UiSource.rowProp` of it can be generated. Absent when generation refuses the type.
+	 */
+	readonly generatedHandlers?: readonly string[];
+	/** The package's own resources mounted on the type; other packages that overlay it list theirs in their own surfaces. */
+	readonly mountedBy?: PublishedResourceMounts;
+}
+export interface DependencySurface {
+	readonly schemaVersion: number;
+	readonly packageId: string;
+	readonly types: Readonly<Record<string, DependencySurfaceType>>;
+	/** Ids of the rows the package ships of a dependency's type it does not declare, keyed `<canonicalPackageId>:<canonicalTypeId>`. */
+	readonly shippedRowsOfDependencyTypes?: Readonly<Record<string, readonly string[]>>;
+	readonly actionTransforms: Readonly<Record<string, string>>;
+	/** Absent from surfaces written before signatures were published; `transformCall` refuses those. */
+	readonly actionTransformSignatures?: Readonly<Record<string, PublishedTransformSignature>>;
+	/** Use service.modelName coordinates to distinguish resources with the same model name in different services. */
+	readonly masterDataResources: Readonly<Record<string, string>>;
+}
+interface DependencyOverlaySource {
+	readonly directSourcePackageId: string;
+	readonly directSourceTypeId: string;
+	/** Build-only coordinates published by the dependency; persistence retains only the direct source. */
+	readonly canonicalType: {
+		readonly packageId: string;
+		readonly domainTypeId: string;
+	};
+}
+interface DependencyOverlayOptions<TPublished extends Readonly<Record<string, string>> = Readonly<Record<string, string>>> {
+	readonly source: DependencyOverlaySource;
+	readonly singleEntry?: boolean;
+	/** The one row id of a single-entry type, when the surface tells it; a row or `UiSource.rowProp` naming another id can never match. */
+	readonly singleEntryRowId?: string;
+	/** Overlay sources expose their additions only; inherited names must be read from the surface that declares them. */
+	readonly publishedProperties?: TPublished;
+	/** Carry structural action targets so component buttons can be authored by method name. */
+	readonly publishedDelegatedActions?: Readonly<Record<string, DelegatedActionTarget>>;
+	readonly publishedInlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
+}
+/** Carry the full source so attachments can synthesize an overlay without writing into dependency files; authored rows use its canonical id directly. */
+export interface DependencyDomainTypeRef<TPublished extends Readonly<Record<string, string>> = Readonly<Record<string, string>>> extends DependencyOverlayOptions<TPublished> {
+	readonly kind: "dependencyDomainType";
+	readonly packageId: string;
+	readonly typeName: string;
+	readonly singleEntry: boolean;
+	readonly publishedProperties: TPublished;
+	readonly publishedDelegatedActions: Readonly<Record<string, DelegatedActionTarget>>;
+}
+/**
+ * The call part of an overlay's `actionPropertyTransforms` entry; spread it beside `targetProperty` and `mode`. `TName` is the
+ * property names its arguments read, which the overlay checks against its own; by default it reads none.
+ */
+export interface TransformCall<TName extends string = never> {
+	readonly transformPackageId: string;
+	readonly transformId: string;
+	/** The name it was called by, which build errors use to point at the entry. */
+	readonly transformName?: string;
+	readonly arguments: readonly DomainTypeTransformArgumentDef<TName>[];
+}
 type SortDirection = "asc" | "desc";
 export type InstanceValues = Readonly<Record<string, FileDomainPropertyValueDto | undefined>>;
 type RequiredPropKeys<TProps extends Record<string, PropertySpec>> = {
@@ -5965,7 +5939,7 @@ interface SortSpec<TKey extends string = string> {
 	readonly key: TKey | "id" | null;
 	readonly direction?: SortDirection;
 }
-interface InlineElementSpec$1<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>> {
+interface InlineElementSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>> {
 	readonly properties: TProps;
 	readonly elementKey?: readonly KnownNames<NoInfer<TProps>>[];
 	readonly sort?: SortSpec<KnownNames<NoInfer<TProps>>>;
@@ -5977,10 +5951,10 @@ export interface InlineElementDef<TName extends string = string, TProps extends 
 	readonly kind: "inlineElementDef";
 	readonly token: symbol;
 	readonly name: TName;
-	readonly spec: InlineElementSpec$1;
+	readonly spec: InlineElementSpec;
 	readonly __props?: TProps;
 }
-export declare function defineInlineElement<TName extends string, TProps extends Record<string, PropertySpec>>(name: TName, spec: InlineElementSpec$1<TProps>): InlineElementDef<TName, InferredProps<TProps>>;
+export declare function defineInlineElement<TName extends string, TProps extends Record<string, PropertySpec>>(name: TName, spec: InlineElementSpec<TProps>): InlineElementDef<TName, InferredProps<TProps>>;
 interface LocalDomainTypeSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>> {
 	readonly properties?: TProps;
 	readonly singleEntry?: boolean;
@@ -6043,236 +6017,174 @@ export interface InlineElementReference {
 }
 export declare function inlineElementOf(host: LazyDomainTypeTarget, firstProperty: string, ...nestedProperties: readonly string[]): InlineElementReference;
 type MountTarget = LazyDomainTypeTarget | InlineElementReference;
-type MasterResourceRef = MasterDataResourceDef | (() => MasterDataResourceDef);
-type UserResourceRef = UserDataResourceDef | (() => UserDataResourceDef);
-type AnyResourceRef = MasterResourceRef | UserResourceRef;
-type ExternalResourceRefSpec = {
-	readonly kind: "external";
-	readonly sourcePackageId: string;
-	readonly resourceKind: ResourceKind;
-	readonly resourceId: string;
-};
-type MasterDataRowScopeSpec = {
-	readonly kind: "allRows";
+type UiLiteralValue = string | number | boolean | null;
+type UiTemplateText = string | LocalizedStringValue;
+type UiImageMode = UiImageModeSnapshotDto;
+type UiTableBandEdge = "lower" | "upper";
+/**
+ * `TName` is the property names a source may read from the component's row. Each helper takes it from where its result goes
+ * (its parameters are `NoInfer`), so `defineUiComponent`'s target passes its names down to `UiSource.prop(...)`, and a stale
+ * name fails on its own literal. A helper whose result goes nowhere typed names no property.
+ */
+export type UiPropertySourceSpec<TName extends string = string> = {
+	readonly kind: "property";
+	readonly propertyName: TName;
 } | {
-	readonly kind: "matched";
-	readonly ancestor: MasterResourceRef;
-	readonly direction: "childRefToAncestor" | "ancestorRefToChild";
-	readonly refType: LazyDomainTypeTarget;
-	readonly property: string;
-} | {
-	readonly kind: "fkFanout";
-	readonly childType: LazyDomainTypeTarget;
-	readonly fkProperty: string;
+	readonly kind: "inheritedProperty";
+	readonly propertyId: string;
 };
-interface GrnFieldMountSpec {
-	readonly parameterName: string;
-	readonly mountedResource: MasterResourceRef | string;
-	readonly keyMappings: readonly {
-		readonly grnKeyName: string;
-		readonly sourceKeyName: string;
-	}[];
+type UiTableBandRef = {
+	readonly by: "target";
+	readonly sourceType: LazyDomainTypeTarget;
+	readonly tablePropertyName: string;
+} | {
+	readonly by: "id";
+	readonly sourceDomainTypeId: string;
+	readonly tablePropertyId: string;
+};
+type UiTableBandSourceSpec<TName extends string = string> = {
+	readonly kind: "tableBand";
+	readonly table: UiTableBandRef;
+	readonly position: UiPropertySourceSpec<TName>;
+	readonly edge: UiTableBandEdge;
+};
+export type UiValueSourceSpec<TName extends string = string> = UiPropertySourceSpec<TName> | {
+	readonly kind: "literal";
+	readonly value: UiLiteralValue;
+};
+interface UiForeignRowSourceSpec {
+	readonly kind: "foreignRow";
+	readonly target: LazyDomainTypeTarget;
+	readonly rowId: string;
+	readonly rowPropertyName: string;
 }
-interface GrnKeyBindingSpec {
-	readonly parameterName: string;
-	readonly keyName: string;
-	readonly directive: BindingDirective;
-}
-interface MasterDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> {
-	readonly model: ModelRef<S, M>;
-	readonly mount?: MountTarget;
-	readonly bindings?: BindingRecord<ModelSchemaOf<S, M>>;
-	readonly domainPropertyBindings?: UntypedBindingRecord;
-	readonly actionProgram?: ActionProgramInput;
-	readonly actionPropertyPrograms?: Readonly<Record<string, ActionProgramInput>>;
-	readonly rowScope?: MasterDataRowScopeSpec;
-	readonly resourceLink?: AnyResourceRef | ExternalResourceRefSpec;
-	readonly grnFieldMounts?: readonly GrnFieldMountSpec[];
-	readonly grnKeyBindings?: readonly GrnKeyBindingSpec[];
-	readonly children?: readonly MasterDataResourceDef[];
-	readonly arrayChildren?: Partial<Record<ArrayPropertyNameOf<ModelSchemaOf<S, M>> | (string & {}), readonly MasterDataResourceDef[]>>;
-}
-interface MasterDataResourceDefSpec {
-	readonly model: {
-		readonly service: string;
-		readonly modelName: string;
+type UiConditionOperandSpec<TName extends string = string> = UiValueSourceSpec<TName> | UiForeignRowSourceSpec;
+type UiGaugeBoundSourceSpec<TName extends string = string> = UiValueSourceSpec<TName> | UiTableBandSourceSpec<TName>;
+export type UiConditionSpec<TName extends string = string> = {
+	readonly kind: "truthy";
+	readonly source: UiConditionOperandSpec<TName>;
+} | {
+	readonly kind: "comparison";
+	readonly operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+	readonly lhs: UiConditionOperandSpec<TName>;
+	readonly rhs: UiConditionOperandSpec<TName>;
+} | {
+	readonly kind: "and";
+	readonly children: readonly UiConditionSpec<TName>[];
+} | {
+	readonly kind: "or";
+	readonly children: readonly UiConditionSpec<TName>[];
+} | {
+	readonly kind: "not";
+	readonly child: UiConditionSpec<TName>;
+} | {
+	readonly kind: "rowElement";
+	readonly sourceTarget: MountTarget;
+	readonly list: {
+		readonly by: "name";
+		readonly listPropertyName: string;
+	} | {
+		readonly by: "id";
+		readonly propertyId: string;
 	};
-	readonly mount?: MountTarget;
-	readonly bindings?: Record<string, unknown>;
-	readonly domainPropertyBindings?: UntypedBindingRecord;
-	readonly actionProgram?: ActionProgramInput;
-	readonly actionPropertyPrograms?: Readonly<Record<string, ActionProgramInput>>;
-	readonly rowScope?: MasterDataRowScopeSpec;
-	readonly resourceLink?: AnyResourceRef | ExternalResourceRefSpec;
-	readonly grnFieldMounts?: readonly GrnFieldMountSpec[];
-	readonly grnKeyBindings?: readonly GrnKeyBindingSpec[];
-	readonly children?: readonly MasterDataResourceDef[];
-	readonly arrayChildren?: Readonly<Record<string, readonly MasterDataResourceDef[] | undefined>>;
-}
-export interface MasterDataResourceDef {
-	readonly kind: "masterDataResourceDef";
-	readonly spec: MasterDataResourceDefSpec;
-}
-export declare function defineMasterDataResource<S extends Gs2ServiceName, M extends ModelNameOf<S>>(spec: MasterDataResourceSpec<S, M>): MasterDataResourceDef;
-interface GrnRefBindingSpec {
-	readonly parameterName: string;
-	readonly grnFormat: string;
-	readonly keyMappings: readonly {
-		readonly extractedKeyName: string;
-		readonly target: LazyDomainTypeTarget;
-		readonly targetKeyProperty: string;
-	}[];
-}
-interface ModelArrayDecodeBindingSpec {
-	readonly parameterName: string;
-	readonly target: LazyDomainTypeTarget;
-	readonly targetListProperty: string;
-	readonly fieldMappings: readonly {
-		readonly fieldName: string;
-		readonly targetProperty: string;
-	}[];
-	readonly idSourceField?: string;
-}
-interface ArrayMembershipMappingSpec {
-	readonly parameterName: string;
-	readonly child: LazyDomainTypeTarget;
-	readonly targetKeyProperty: string;
-	readonly targetProperty: string;
-}
-interface ElementProjectionBindingSpec {
-	readonly parameterName: string;
-	readonly target: LazyDomainTypeTarget;
-	readonly entries: readonly {
-		readonly selectors: readonly {
-			readonly fieldName: string;
-			readonly value: JsonValue;
-		}[];
-		readonly projections: readonly {
-			readonly fieldName: string;
-			readonly targetProperty: string;
-		}[];
-	}[];
-}
-interface TransformDecodeBindingSpec {
-	readonly parameterName: string;
-	readonly target: LazyDomainTypeTarget;
-	readonly targetListProperty: string;
-	readonly entries: readonly {
-		readonly transform?: LazyActionTransformRef;
-		readonly transformPackageId?: string;
-		readonly transformId?: string;
-		readonly arguments: readonly {
-			readonly parameterName: string;
-			readonly source: {
-				readonly kind: "domainProperty";
-				readonly propertyName: string;
-			} | {
-				readonly kind: "static";
-				readonly value: JsonValue;
-			};
-		}[];
-	}[];
-}
-interface KeyProjectionBindingSpec {
-	readonly parameterName: string;
-	readonly target: LazyDomainTypeTarget;
-	readonly targetProperty: string;
-}
-interface UserDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> {
-	readonly model: ModelRef<S, M>;
-	readonly mount?: MountTarget;
-	readonly linkedMaster?: MasterResourceRef | string;
-	readonly existenceProperty?: string;
-	readonly bindings?: BindingRecord<ModelSchemaOf<S, M>>;
-	readonly domainPropertyBindings?: UntypedBindingRecord;
-	readonly grnRefBindings?: readonly GrnRefBindingSpec[];
-	readonly modelArrayDecodeBindings?: readonly ModelArrayDecodeBindingSpec[];
-	readonly arrayMembershipMappings?: readonly ArrayMembershipMappingSpec[];
-	readonly elementProjectionBindings?: readonly ElementProjectionBindingSpec[];
-	readonly transformDecodeBindings?: readonly TransformDecodeBindingSpec[];
-	readonly keyProjectionBindings?: readonly KeyProjectionBindingSpec[];
-	readonly children?: readonly UserDataResourceDef[];
-}
-interface UserDataResourceDefSpec {
-	readonly model: {
-		readonly service: string;
-		readonly modelName: string;
-	};
-	readonly mount?: MountTarget;
-	readonly linkedMaster?: MasterResourceRef | string;
-	readonly existenceProperty?: string;
-	readonly bindings?: Record<string, unknown>;
-	readonly domainPropertyBindings?: UntypedBindingRecord;
-	readonly grnRefBindings?: readonly GrnRefBindingSpec[];
-	readonly modelArrayDecodeBindings?: readonly ModelArrayDecodeBindingSpec[];
-	readonly arrayMembershipMappings?: readonly ArrayMembershipMappingSpec[];
-	readonly elementProjectionBindings?: readonly ElementProjectionBindingSpec[];
-	readonly transformDecodeBindings?: readonly TransformDecodeBindingSpec[];
-	readonly keyProjectionBindings?: readonly KeyProjectionBindingSpec[];
-	readonly children?: readonly UserDataResourceDef[];
-}
-export interface UserDataResourceDef {
-	readonly kind: "userDataResourceDef";
-	readonly spec: UserDataResourceDefSpec;
-}
-export declare function defineUserDataResource<S extends Gs2ServiceName, M extends ModelNameOf<S>>(spec: UserDataResourceSpec<S, M>): UserDataResourceDef;
-interface ActionTransformConditionSpec {
-	readonly sourceParameter: string;
-	readonly operator: ComparisonOperatorSnapshotDto;
-	readonly value: JsonValue;
-}
-type DelegationArgSpec = {
-	readonly kind: "parameter";
-	readonly sourceParameter: string;
-} | {
-	readonly kind: "static";
-	readonly value: JsonValue;
 };
-interface ActionTransformDirectOutputSpec {
-	readonly kind: "direct";
-	readonly actionName: string;
-	readonly resource?: AnyResourceRef | ExternalResourceRefSpec;
-	readonly conditions?: readonly ActionTransformConditionSpec[];
-	readonly parameterMappings?: Readonly<Record<string, OutputParameterMappingSpec>>;
-}
-type DelegationTargetSpec = ActionTransformDef | (() => ActionTransformDef) | {
-	readonly transformPackageId: string;
-	readonly transformId: string;
-};
-interface ActionTransformDelegationOutputSpec {
-	readonly kind: "delegation";
-	readonly target: DelegationTargetSpec;
-	readonly conditions?: readonly ActionTransformConditionSpec[];
-	readonly arguments?: Readonly<Record<string, DelegationArgSpec>>;
-}
-type ActionTransformOutputSpec = ActionTransformDirectOutputSpec | ActionTransformDelegationOutputSpec;
-interface ActionTransformParameterSpec {
-	readonly type: PropertySpec;
+interface UiItemOptions {
+	readonly name?: string;
 	readonly description?: string;
-	readonly required?: boolean;
 }
-export interface ActionTransformSpec {
-	readonly category: ActionCategorySnapshotDto;
-	readonly parameters?: Readonly<Record<string, ActionTransformParameterSpec>>;
-	readonly outputs: readonly ActionTransformOutputSpec[];
-}
-export interface ActionTransformDef<TName extends string = string> {
-	readonly kind: "actionTransformDef";
-	readonly name: TName;
-	readonly spec: ActionTransformSpec;
-}
-type LazyActionTransformRef = ActionTransformDef | (() => ActionTransformDef);
-export declare function defineActionTransform<TName extends string>(name: TName, spec: ActionTransformSpec): ActionTransformDef<TName>;
-interface UiComponentSpec<TName extends string = string> {
-	readonly items: readonly UiItemSpec<TName>[];
-}
-export interface UiComponentDef {
-	readonly kind: "uiComponentDef";
-	readonly target: MountTarget;
-	readonly spec: UiComponentSpec;
-}
-/** `UiSource.prop(...)` names in `spec` must be properties of `target`. */
-export declare function defineUiComponent<TTarget extends MountTarget>(target: TTarget, spec: UiComponentSpec<PropertyNameOf<TTarget>>): UiComponentDef;
+export type UiItemSpec<TName extends string = string> = ({
+	readonly kind: "label";
+	readonly componentClassName: string;
+	readonly source: UiValueSourceSpec<TName>;
+	readonly fallbackText?: string;
+} & UiItemOptions) | ({
+	readonly kind: "value";
+	readonly componentClassName: string;
+	readonly source: UiPropertySourceSpec<TName>;
+} & UiItemOptions) | ({
+	readonly kind: "countdown";
+	readonly componentClassName: string;
+	readonly source: UiPropertySourceSpec<TName>;
+	readonly fallbackText?: string;
+} & UiItemOptions) | ({
+	readonly kind: "image";
+	readonly componentClassName: string;
+	readonly source: UiValueSourceSpec<TName>;
+	readonly imageMode: UiImageMode;
+	readonly fallback?: string;
+} & UiItemOptions) | ({
+	readonly kind: "gauge";
+	readonly componentClassName: string;
+	readonly current: UiValueSourceSpec<TName>;
+	readonly max: UiGaugeBoundSourceSpec<TName>;
+	readonly min?: UiGaugeBoundSourceSpec<TName>;
+	readonly clamp?: boolean;
+} & UiItemOptions) | ({
+	readonly kind: "buttonAction";
+	readonly componentClassName: string;
+	readonly methodName: string;
+	readonly arguments?: Readonly<Record<string, UiValueSourceSpec<TName>>>;
+} & UiItemOptions) | ({
+	readonly kind: "activeToggle" | "interactable";
+	readonly componentClassName: string;
+	readonly condition: UiConditionSpec<TName>;
+} & UiItemOptions) | ({
+	readonly kind: "templateLabel";
+	readonly componentClassName: string;
+	readonly template: UiTemplateText;
+	readonly sources: Readonly<Record<string, UiValueSourceSpec<TName>>>;
+	readonly fallbackText?: string;
+} & UiItemOptions);
+declare function rowProp<TTarget extends LazyDomainTypeTarget>(target: TTarget, rowId: string, propertyName: PropertyNameOf<TTarget>): UiForeignRowSourceSpec;
+export declare const UiSource: {
+	readonly prop: <TName extends string = never>(propertyName: NoInfer<TName>) => UiPropertySourceSpec<TName>;
+	readonly inheritedProp: (propertyId: string) => Extract<UiPropertySourceSpec<never>, {
+		readonly kind: "inheritedProperty";
+	}>;
+	readonly lit: (value: UiLiteralValue) => UiValueSourceSpec<never>;
+	readonly rowProp: typeof rowProp;
+	readonly bandLower: <TName extends string = never>(sourceType: LazyDomainTypeTarget, tablePropertyName: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
+	readonly bandUpper: <TName extends string = never>(sourceType: LazyDomainTypeTarget, tablePropertyName: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
+	readonly bandLowerById: <TName extends string = never>(sourceDomainTypeId: string, tablePropertyId: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
+	readonly bandUpperById: <TName extends string = never>(sourceDomainTypeId: string, tablePropertyId: string, position: NoInfer<UiPropertySourceSpec<TName>>) => UiTableBandSourceSpec<TName>;
+};
+export declare const UiCond: {
+	readonly truthy: <TName extends string = never>(source: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly eq: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly neq: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly gt: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly gte: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly lt: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly lte: <TName extends string = never>(lhs: NoInfer<UiConditionOperandSpec<TName>>, rhs: NoInfer<UiConditionOperandSpec<TName>>) => UiConditionSpec<TName>;
+	readonly and: <TName extends string = never>(...children: NoInfer<readonly UiConditionSpec<TName>[]>) => UiConditionSpec<TName>;
+	readonly or: <TName extends string = never>(...children: NoInfer<readonly UiConditionSpec<TName>[]>) => UiConditionSpec<TName>;
+	readonly not: <TName extends string = never>(child: NoInfer<UiConditionSpec<TName>>) => UiConditionSpec<TName>;
+	readonly rowElement: (sourceTarget: MountTarget, list: string | Extract<UiPropertySourceSpec, {
+		readonly kind: "inheritedProperty";
+	}>) => UiConditionSpec<never>;
+};
+export declare const UiItem: {
+	readonly label: <TName extends string = never>(componentClassName: string, source: NoInfer<UiValueSourceSpec<TName>>, options?: UiItemOptions & {
+		readonly fallbackText?: string;
+	}) => UiItemSpec<TName>;
+	readonly value: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
+	readonly countdown: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions & {
+		readonly fallbackText?: string;
+	}) => UiItemSpec<TName>;
+	readonly image: <TName extends string = never>(componentClassName: string, source: NoInfer<UiValueSourceSpec<TName>>, imageMode: UiImageMode, options?: UiItemOptions & {
+		readonly fallback?: string;
+	}) => UiItemSpec<TName>;
+	readonly gauge: <TName extends string = never>(componentClassName: string, current: NoInfer<UiValueSourceSpec<TName>>, max: NoInfer<UiGaugeBoundSourceSpec<TName>>, options?: UiItemOptions & {
+		readonly clamp?: boolean;
+		readonly min?: NoInfer<UiGaugeBoundSourceSpec<TName>>;
+	}) => UiItemSpec<TName>;
+	readonly buttonAction: <TName extends string = never>(componentClassName: string, methodName: string, args?: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions) => UiItemSpec<TName>;
+	readonly activeToggle: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
+	readonly interactable: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
+	readonly templateLabel: <TName extends string = never>(componentClassName: string, template: UiTemplateText, sources: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions & {
+		readonly fallbackText?: string;
+	}) => UiItemSpec<TName>;
+};
 export interface AuthoredInstanceSpec {
 	readonly kind: "authoredInstance";
 	readonly type: DomainTypeTarget;
@@ -6302,6 +6214,20 @@ export declare function overlayInstance<T extends OverlayDomainTypeDef | Depende
 	readonly overrides?: Partial<InstanceValuesOf<T>>;
 	readonly suppressed?: boolean;
 }): OverlayInstanceSpec;
+interface CodeTemplateSnapshotDto {
+	readonly outputFileName: string;
+	readonly templateSource: string;
+}
+interface UiComponentSpec<TName extends string = string> {
+	readonly items: readonly UiItemSpec<TName>[];
+}
+export interface UiComponentDef {
+	readonly kind: "uiComponentDef";
+	readonly target: MountTarget;
+	readonly spec: UiComponentSpec;
+}
+/** `UiSource.prop(...)` names in `spec` must be properties of `target`. */
+export declare function defineUiComponent<TTarget extends MountTarget>(target: TTarget, spec: UiComponentSpec<PropertyNameOf<TTarget>>): UiComponentDef;
 interface PackageDelegatedActionSpec {
 	readonly target: DomainTypeTarget;
 	readonly methodName: string;
@@ -6342,6 +6268,69 @@ export type ScriptSettingOptions = {
 export declare function scriptGrn(namespaceName: string, scriptName: string): string;
 /** Bind omitted fields explicitly too, so callers get a complete settings block without repeating null bindings. */
 export declare function scriptSetting(options?: ScriptSettingOptions): Required<BindingRecord<ScriptSettingShape>>;
+type TypeNames<S extends DependencySurface> = keyof S["types"] & string;
+type PublishedPropertiesOf<T> = Readonly<Record<PropertyNames<T>, string>>;
+type DelegatedActionNames<T> = T extends {
+	readonly delegatedActions?: infer A;
+} ? [
+	A
+] extends [
+	undefined
+] ? never : keyof NonNullable<A> & string : never;
+type PropertyNames<T> = T extends {
+	readonly properties: infer P;
+} ? keyof P & string : never;
+type TransformParameters<S, N extends string> = "actionTransformSignatures" extends keyof S ? NonNullable<S[keyof S & "actionTransformSignatures"]> extends Readonly<Record<N, {
+	readonly parameters: infer P;
+}>> ? P : never : never;
+type TransformParameterNames<S, N extends string> = Extract<keyof TransformParameters<S, N>, string>;
+type TransformArguments<S, N extends string, K extends string, TSource> = ([
+	TransformParameters<S, N>
+] extends [
+	never
+] ? never : unknown) & ([
+	TransformParameterNames<S, N>
+] extends [
+	never
+] ? {
+	readonly [name: string]: never;
+} : unknown) & {
+	readonly [Key in K]?: TSource;
+};
+type InlineListNames<T> = T extends {
+	readonly inlineSchemas?: infer L;
+} ? [
+	L
+] extends [
+	undefined
+] ? never : keyof NonNullable<L> & string : never;
+interface DependencyPackage<S extends DependencySurface> {
+	readonly packageId: S["packageId"];
+	/** Inherit singleEntry from the source so an authored overlay cannot restate it inconsistently. */
+	overlay<K extends TypeNames<S>>(typeName: K): DependencyOverlayOptions<PublishedPropertiesOf<S["types"][K]>>;
+	type<K extends TypeNames<S>>(typeName: K): DependencyDomainTypeRef<PublishedPropertiesOf<S["types"][K]>>;
+	/** Return the declaring id for direct references; canonical row identity is carried by type().source.canonicalType.domainTypeId. */
+	typeId(typeName: TypeNames<S>): string;
+	/** Usable wherever a name of the type is, and as a row value key. */
+	propertyId<K extends TypeNames<S>>(typeName: K, propertyName: PropertyNames<S["types"][K]>): PropertyIdText;
+	/** Resolve the published action coordinates instead of fabricating one for an unknown method. */
+	delegatedActionTarget<K extends TypeNames<S>>(typeName: K, methodName: DelegatedActionNames<S["types"][K]>): DelegatedActionTarget;
+	resourceId(key: keyof S["masterDataResources"] & string): string;
+	transformId(name: keyof S["actionTransforms"] & string): string;
+	/**
+	 * Arguments are keyed by parameter name. An unknown name or a missing required parameter throws with the published
+	 * parameters; with an imported surface, an unknown name also fails to compile.
+	 */
+	transformCall<N extends keyof S["actionTransforms"] & string, K extends TransformParameterNames<S, N>, TName extends string = never>(name: N, args: TransformArguments<S, N, K, DomainTypeTransformArgumentSourceDef<TName>>): TransformCall<NoInfer<TName>>;
+	/** The same call as an action program, for `actionProgram` of an action model entry. */
+	transformProgram<N extends keyof S["actionTransforms"] & string, K extends TransformParameterNames<S, N>>(name: N, args: TransformArguments<S, N, K, TransformArgumentSourceSpec>): ActionProgramInput;
+	elementPropertyId<K extends TypeNames<S>>(typeName: K, propertyPath: readonly [
+		string,
+		...string[]
+	], propertyName: string): PropertyIdText;
+	inlineElements<K extends TypeNames<S>>(typeName: K, listPropertyName: InlineListNames<S["types"][K]>, elements: readonly Readonly<Record<string, FileDomainPropertyValueDto>>[]): readonly Readonly<Record<string, FileDomainPropertyValueDto>>[];
+}
+export declare function dependencyPackage<S extends DependencySurface>(surface: S): DependencyPackage<S>;
 export declare const GS2: {
 	readonly account: {
 		readonly Namespace: {
