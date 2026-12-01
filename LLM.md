@@ -112,7 +112,17 @@ MUST:
   changes the prefix, see [Item options](REFERENCE.md#item-options)). Each entry also gives what the item shows: a
   `templateLabel`'s `template` (per locale when it has several), the `fallbackText` shown while its value is unset, and
   the author's `description`. Reuse a listed item instead of adding one that shows the same, and give new items
-  unlisted class names: a listed one replaces that item.
+  unlisted class names: a listed one replaces that item. A new item may show the type's published properties too, as
+  their `bindingHint` in `propertyDetails` allows ([UI components](REFERENCE.md#ui-components)).
+- A UI component, a delegated action, a `UiCond.rowElement` or a `UiSource.rowProp` on a dependency's type uses your overlay of that type when
+  you declare one, and otherwise one overlay they all share. They never fail with `duplicateOverlaySource`, which is two
+  `defineOverlayDomainType` of the same type. When you declare an overlay, give `defineUiComponent` its handle.
+- Write the screens' fixed text in the DSL while you write their UI: headings, button captions and words around values
+  that the game shows in the player's language are `UiItem.templateLabel`s you add (no placeholders and `{}` sources
+  for fixed text, [Localized templates](REFERENCE.md#localized-templates)), and a dependency ships them only where its
+  surface lists one. Put each on a type whose `<Type>Handler` or `<Type>ListItemHandler` sits above that text in the
+  scene, such as the type of the row it heads. A `<Type>ListHandler` does not count: a heading over a list goes on the
+  type of a `<Type>Handler` above the list. Text that no such Handler sits above is the game's own.
 - Give a single-entry type's row the type name in lower case as its id (`GameSettings` → `gamesettings`). The same id
   is the row its Handler holds and the row id to pass to `UiSource.rowProp`. For a dependency's type, read it from
   `types.<Type>.singleEntryRowId` of the surface, also when the surface lists no row (a player's own data that nobody

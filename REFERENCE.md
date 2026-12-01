@@ -661,7 +661,9 @@ Inherited properties are addressed by the names the dependency publishes, for ex
 
 Names in `sort`, `compositeKey`, `targetProperty` and a transform argument's `propertyName` resolve against the
 overlay's own properties and the published ones; `tsc` refuses a name that resolves to neither, and so does `dsl build`
-(`unresolvedPropertySlot`). Two overlays of the same source type fail with `duplicateOverlaySource`.
+(`unresolvedPropertySlot`). Two overlays of the same source type fail with `duplicateOverlaySource`. The overlay that
+`defineUiComponent`, `delegatedActions`, `UiCond.rowElement` and `UiSource.rowProp` create for a dependency type is not a
+second one: they use your declared overlay of the type when there is one, and share one overlay otherwise.
 
 `example-gift-sale` overlays `example-gift-shop`'s `GiftBox`, whose published `cost` is a `list<consumeAction>`. It adds
 a `price` and appends `example-inventory`'s `ConsumeItem` to `cost`, so every box costs `price` coins. Each row of the type
@@ -1198,6 +1200,12 @@ Choose `label` for a value shown as text as it is, `templateLabel` for text with
 the time left until a timestamp, and `value` for a value the game formats or uses itself (a number it animates). Sources read only the target row,
 apart from the table band sources of `gauge`; a condition also reads the parent row with `UiCond.rowElement` and one row
 of any type with `UiSource.rowProp`.
+
+On a dependency's type, `UiSource.prop` reads the properties its surface publishes as well as those an overlay adds.
+Whether the client holds a value follows each property's `bindingHint` (`types.<Type>.propertyDetails` of the
+surface), as for your own properties ([Property modifiers](#property-modifiers)): an `assetDelivery` or `userData`
+value reaches the client, a `masterData` value does too unless code generation warns that it cannot read it back from
+the GS2 resource that holds it, and an item that shows a property with hint `none` shows its default.
 
 `UiCond` builds the conditions of `UiItem.activeToggle` and `UiItem.interactable`:
 
