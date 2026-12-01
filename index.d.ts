@@ -5691,6 +5691,12 @@ interface PublishedUiComponentItem {
 	readonly name: string;
 	readonly packageId: string;
 	readonly method?: string;
+	/** The description its author gave it. */
+	readonly description?: string;
+	/** A `templateLabel`'s text: one for every player, or one per locale keyed by BCP 47 tag, `{key}` naming a source. */
+	readonly template?: string | Readonly<Record<string, string>>;
+	/** What a `label`, `countdown` or `templateLabel` shows while its value is unset; absent when its author gave none. */
+	readonly fallbackText?: string;
 }
 interface PublishedInlineElementSchema {
 	readonly properties: Readonly<Record<string, string>>;
@@ -5743,6 +5749,12 @@ interface DependencySurfaceType {
 	 * it. Absent for other types and from older surfaces.
 	 */
 	readonly singleEntryRowId?: string;
+	/**
+	 * The effective names of the composite key's members in ascending order of their property ids, the order their values join with
+	 * `.` into a row id. Absent for a type without a composite key, for one with a member that is not one of its properties, and
+	 * from older surfaces.
+	 */
+	readonly compositeKey?: readonly string[];
 	/** Preserve canonical identity across re-exporting overlays. */
 	readonly canonicalPackageId: string;
 	readonly canonicalTypeId: string;
@@ -5793,6 +5805,8 @@ export interface DependencySurface {
 	readonly actionTransformSignatures?: Readonly<Record<string, PublishedTransformSignature>>;
 	/** Use service.modelName coordinates to distinguish resources with the same model name in different services. */
 	readonly masterDataResources: Readonly<Record<string, string>>;
+	/** The package's usage notes, Markdown telling an author how to use it. Absent when it has none and from older surfaces. */
+	readonly usageNotes?: string;
 }
 interface DependencyOverlaySource {
 	readonly directSourcePackageId: string;
@@ -6247,6 +6261,11 @@ export interface PackageSpec {
 	readonly actionTransforms?: readonly ActionTransformDef[];
 	readonly uiComponents?: readonly UiComponentDef[];
 	readonly codeTemplates?: readonly CodeTemplateSnapshotDto[];
+	/**
+	 * Markdown telling an author how to use the package, such as a `USAGE.md` beside the DSL imported with `?raw`. The package
+	 * ships it as `usage.md`, and `dsl surfaces` writes it beside the package's surface.
+	 */
+	readonly usageNotes?: string;
 }
 interface ScriptSettingShape {
 	readonly triggerScriptId?: string;

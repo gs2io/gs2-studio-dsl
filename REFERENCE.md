@@ -28,11 +28,12 @@ If you are an LLM coding agent, read [LLM.md](LLM.md) first.
 16. [Delegated actions](#delegated-actions)
 17. [UI components](#ui-components)
 18. [Code templates](#code-templates)
-19. [Dependencies](#dependencies)
-20. [The id ledger](#the-id-ledger)
-21. [Building with dsl build](#building-with-dsl-build)
-22. [Validation error kinds](#validation-error-kinds)
-23. [Exported types](#exported-types)
+19. [Usage notes](#usage-notes)
+20. [Dependencies](#dependencies)
+21. [The id ledger](#the-id-ledger)
+22. [Building with dsl build](#building-with-dsl-build)
+23. [Validation error kinds](#validation-error-kinds)
+24. [Exported types](#exported-types)
 
 ## Concepts
 
@@ -64,7 +65,7 @@ Naming rules the build enforces:
 | Package id | Segments of letters, digits, `_` and `-` joined by `/`, optionally starting with `@`. |
 | Domain type name, inline element name | PascalCase: `^[A-Z][a-zA-Z0-9]*$`, at most 100 characters. |
 | Property name | camelCase: `^[a-z][a-zA-Z0-9]*$`, at most 100 characters. `id` is reserved. |
-| Instance id | Letters, digits, `_`, `.` and `-`, at most 128 characters (`instanceIdTooLong`), also a composite-key id no resource sends. A resource that binds `id` to a GS2 name sends the row id as that name: a `micro-economy-quest` `Quest` row id is the GS2 quest model name. The GS2 field it is bound to may take fewer characters (a Lottery prize id takes at most 36); deploy reports that. |
+| Instance id | Letters, digits, `_`, `.` and `-`, at most 128 characters (`instanceIdTooLong`), also a composite-key id no resource sends. A resource that binds `id` to a GS2 name sends the row id as that name, such as a GS2 model name. The GS2 field it is bound to may take fewer characters (a Lottery prize id takes at most 36); deploy reports that. |
 | UI component class name | PascalCase. |
 
 ## Modules and imports
@@ -111,6 +112,7 @@ import { GS2 } from "gs2-studio-dsl/gs2";
 
 import inventorySurface from "./surfaces/example-inventory.json" with { type: "json" };
 import giftShopTemplate from "./templates/GiftShop.cs.njk?raw";
+import usageNotes from "./USAGE.md?raw";
 ```
 
 ## Packages
@@ -188,6 +190,7 @@ export const exampleInventory = definePackage({
 | `actionTransforms?` | Action transform definitions made with `defineActionTransform` (see [Action transforms](#action-transforms)). |
 | `uiComponents?` | UI component definitions made with `defineUiComponent` (see [UI components](#ui-components)). |
 | `codeTemplates?` | `{ outputFileName, templateSource }[]` (see [Code templates](#code-templates)). |
+| `usageNotes?` | Markdown that tells the authors of dependent packages how to use this one (see [Usage notes](#usage-notes)). |
 
 `LocalizedDisplay` is `{ [locale: string]: { label?: string; description?: string; unit?: string } }`, for example
 `{ en: { label: "Item", description: "An item a player can own." } }`.
@@ -273,7 +276,7 @@ the names `Source.idRef`, a `delegatedActions` parameter override, `UiCond.rowEl
 name. In `sort`, `compositeKey`, `elementKey`, `localizedProperties`, `targetProperty`, a transform argument, a
 row value key, `UiSource.prop`, a `delegatedActions` parameter override, `Source.direct` / `Source.idRef` and
 `existenceProperty` it reports each place once, in the terms you wrote it (for example
-`actionPropertyTransforms[0] (ConsumeEnergy → consumeActions) argument "value"` or `Source.direct in "name"`), as
+`actionPropertyTransforms[0] (ConsumeItem → cost) argument "count"` or `Source.direct in "name"`), as
 `<where>: "<name>" is not a property of "<Type>" (properties: ...)`.
 
 To rename a property, rename it in `properties`, run `tsc --noEmit`, which lists every place that still uses the old
@@ -293,7 +296,7 @@ transform parameters.
 | `PT.float32()`, `PT.float64()` | floating point | `number` |
 | `PT.bool()` | boolean | `boolean` |
 | `PT.timestamp()` | timestamp, sent to GS2 as Unix time in milliseconds | a UTC ISO 8601 `string` (see below), such as `"2026-11-30T15:00:00Z"` |
-| `PT.localizedString()` | text per locale, delivered as an asset (only with `.assetDelivery()`) | `{ [locale]: string }`, such as `{ ja: "森の巡回", en: "Forest Patrol" }` |
+| `PT.localizedString()` | text per locale, delivered as an asset (only with `.assetDelivery()`) | `{ [locale]: string }`, such as `{ ja: "剣", en: "Sword" }` |
 | `PT.enum(...values)` | one of `values` | `string` |
 | `PT.ref(target)` | a reference to a row of another type (`LocalDomainTypeDef`, `OverlayDomainTypeDef`, `DependencyDomainTypeRef`, or `() => target` for forward/self references) | the row id (`string`) |
 | `PT.inline(target)` | a value of another domain type, embedded | an object |
@@ -389,7 +392,7 @@ Binding hints the build accepts for each shape:
 ### Localized text
 
 A `PT.localizedString` property holds one text per locale on each row, for text the game shows in the player's
-language, such as a quest's display name. Declare one property, not one per language:
+language, such as an item's display name. Declare one property, not one per language:
 
 ```ts
 displayName: PT.localizedString().assetDelivery(),
@@ -512,8 +515,8 @@ id is the name the type's first declaration gives it, in lower case, and an over
 change it. The same id names the row in the game: the generated `<Type>Handler` of a single-entry type has no row id in
 its Inspector and always holds that row, and it is the `rowId` that `UiSource.rowProp` takes for the type
 ([Another type's row](#another-types-row)). A dependency's surface gives the id as
-`types.<Type>.singleEntryRowId`, beside `singleEntry: true`, whether or not a package ships the row: for
-`micro-economy-quest`'s `Progress`, the player's quest progress (user data), it is `"progress"`. A surface written by
+`types.<Type>.singleEntryRowId`, beside `singleEntry: true`, whether or not a package ships the row: for a dependency's
+`GameSettings`, it is `"gamesettings"`. A surface written by
 an older GS2 Studio lacks it: write the surface again with `dsl surfaces`, or lower-case the type's key in the surface
 of its `canonicalPackageId`.
 
@@ -534,12 +537,18 @@ const GameSettings = defineDomainType("GameSettings", {
 **Composite key.** `compositeKey: [first, ...rest]` makes each row id the members' values joined with `.`. Members must
 be declared properties of type `string`, `int32`, `int64`, `bool`, `enum` or `ref`, with hint `masterData` or
 `assetDelivery`; `id`, duplicates and unknown names fail with `invalidCompositeKey`. The parts are joined in the order of
-the members' **property ids** (as the ledger records them), not in the order you pass them, and a member value may not
+the members' **property ids**, not in the order you pass them. A `ref` member's value is the id of the row it refers
+to; when that row is itself composite-keyed, the part is its composed id, `.` included. Any other member value may not
 contain `.`. A row id that differs from the composed id fails `dsl build` ("instance ids that no longer match their
-composite-key values"), and a failed build writes no ledger. The member ids are random until the ledger records them, so
-author a composite-key type in two steps: build it with `--write-ledger` before it has rows, read the members'
-`property:<Type>.<name>` ids in `id-ledger.json`, then add the rows with their values in ascending id order and build
-again.
+composite-key values"), which names each such row's id and the id to give its `instance(...)`
+(`"<id>" → "<id to use>"`). When that id would be another row's too, it asks you first to change the key values of
+those rows so that each composes an id of its own. A failed build writes no ledger.
+
+The member ids of your own type are random until the ledger records them, so author a composite-key type in two steps:
+build it with `--write-ledger` before it has rows, read the members' `property:<Type>.<name>` ids in `id-ledger.json`,
+then add the rows with their values in ascending id order and build again. A dependency's type takes its member ids
+from the dependency, not from your ledger: read the members from its surface's `types.<Type>.compositeKey`, which
+names them in the order their values join (their ids are under `types.<Type>.properties`).
 
 ```ts
 const HeroLevel = defineDomainType("HeroLevel", {
@@ -646,7 +655,7 @@ Inherited properties are addressed by the names the dependency publishes, for ex
 | `localizedProperties?` | Display metadata for added properties and `id`. An inherited property keeps its source's; a key naming one fails. |
 | `sort?` | `{ key: propertyName \| null, direction?: "asc" \| "desc" }`. Without it, the overlay keeps the dependency's order, as does the overlay that `defineUiComponent`, `delegatedActions`, `UiCond.rowElement` and `UiSource.rowProp` create for a dependency type (`types.<Type>.sort` of the surface). It replaces that order; `{ key: null }` with `"asc"` is the same as no `sort`. |
 | `compositeKey?` | `{ kind: "inherit" }`, `{ kind: "suppress" }`, or `{ kind: "override", members: [...names] }`. |
-| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets several packages add to the same action. `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
+| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets each package that overlays the type add its own transform to the same action. One overlay attaches one transform per property in either mode (a second fails with `duplicateActionPropertyTransformTarget`): to add several actions, define one transform in this package whose delegation outputs call each of them ([Action transforms](#action-transforms)) and attach that one. `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
 | `delegatedActions?` | `{ [methodName]: DelegatedActionDef }`, as [delegated actions](#delegated-actions). |
 | `renamedInheritedProperties?` | `Record<string, string>`; not covered by this reference. |
 
@@ -1234,10 +1243,10 @@ defineUiComponent(Item, {
 
 ### Another type's row
 
-`UiSource.rowProp(type, rowId, propertyName)` lets a condition read one row of another type, such as the player's stamina in
-`Energy` row `"stamina"` while the component targets a quest. `rowId` is the row's id; for a single-entry type, the
-type name in lower case, even when nobody authors the row ([Keys and identity](#keys-and-identity); `"progress"` for
-`micro-economy-quest`'s `Progress`). For a single-entry type, `dsl build` refuses another id
+`UiSource.rowProp(type, rowId, propertyName)` lets a condition read one row of another type, such as the coins a player owns
+(`Item` row `"coin"`) while the component targets a gift box. `rowId` is the row's id; for a single-entry type, the
+type name in lower case, even when nobody authors the row ([Keys and identity](#keys-and-identity); `"gamesettings"`
+for `GameSettings`). For a single-entry type, `dsl build` refuses another id
 (`uiComponentForeignRowSingleEntryIdMismatch`, whose `expectedId` names the id), as the type's handler can hold no
 other row; it does so whenever it knows the id, which it does except for a dependency's type that a surface from an
 older GS2 Studio re-exports. For another type it checks only that `rowId` is a valid row id, not that such a row exists.
@@ -1275,16 +1284,16 @@ under its class name, shows `name` as its display name when it differs from the 
 its problem messages, and shows `description` under it. Neither reaches the generated code or the game. Without `name`, the
 item's name is the target type's name. Leave both out unless the editor's reader needs them.
 
-The class name is what the generated code uses: the item becomes the C# class `<Type><className>` (`QuestStartButton`
-for `buttonAction("StartButton", ...)` on `Quest`) in the namespace of the type's handler followed by `.UI`, listed in
+The class name is what the generated code uses: the item becomes the C# class `<Type><className>` (`GiftBoxOpenButton`
+for `buttonAction("OpenButton", ...)` on `GiftBox`) in the namespace of the type's handler followed by `.UI`, listed in
 Unity's Add Component menu under `GS2 Studio/DomainType/<Type>/<Kind>/<className>`. A surface lists a type's items by
-`className` alone (`types.Quest.uiComponents.StartButton`), so prefix `<Type>` to find the class in Unity.
+`className` alone (`types.GiftBox.uiComponents.OpenButton`), so prefix `<Type>` to find the class in Unity.
 
 `<Type>` is the type's generated name, the one its `<Type>Handler` has (see `types.<Type>.generatedHandlers` of a
 surface): the type's name or, when an overlay in any package of the project renames the type, the overlay's name
 (that of the overlay furthest from the type's declaration, when overlays that build on each other rename it). That
 rename changes the classes of every item on the type, a dependency's included, also when the surface you read was
-written before it: if your package renames `Quest` to `Mission`, `QuestStartButton` becomes `MissionStartButton`.
+written before it: if your package renames `GiftBox` to `Present`, `GiftBoxOpenButton` becomes `PresentOpenButton`.
 An item on the elements of an inline element list (`inlineElementOf(Host, "listProp")`) puts the list property's name
 in PascalCase between them: `<Host><ListProp><className>`; a nested list puts the name of each list on the path.
 
@@ -1324,48 +1333,25 @@ component and no `UiSource.rowProp`, unless your package mounts its overlay of t
 
 | Generated class | Holds |
 | --- | --- |
-| `<Type>Handler` | One row: the row whose id is set in its Inspector, with the scope ids the GS2 model needs (such as the quest group of a quest). It loads from these values alone, unless a GS2 key it reads cannot be derived from them, such as the trigger name of a schedule: such a handler waits until a script calls its `SetSdkKeys(...)` with that key, and the Unity project's `Assets/GS2Studio/AGENTS.md` lists these handlers and their keys. A single-entry type's handler has no row id to set: it holds the type's one row, whose id is the type name in lower case ([Keys and identity](#keys-and-identity)). |
+| `<Type>Handler` | One row: the row whose id is set in its Inspector, with the scope ids the GS2 model needs (such as the group a row belongs to). It loads from these values alone, unless a GS2 key it reads cannot be derived from them, such as the trigger name of a schedule: such a handler waits until a script calls its `SetSdkKeys(...)` with that key, and the Unity project's `Assets/GS2Studio/AGENTS.md` lists these handlers and their keys. A single-entry type's handler has no row id to set: it holds the type's one row, whose id is the type name in lower case ([Keys and identity](#keys-and-identity)). |
 | `<Type>ListHandler` | Every row GS2 returns for the scope set in its Inspector. For each row it instantiates `_itemPrefab`, a prefab with a `<Type>ListItemHandler` at its root and the item components below it, under `_contentParent`, and it adds and removes instances as rows come and go. When the type has both a master data and a user data model that can be listed, `_axis` picks one; it must be set, or the list loads nothing. Written only for a type that is not single entry and whose rows a GS2 master data or user data model lists. |
-| `<Type>ListBy<Property>Handler` | The same, for the rows whose `ref` property `<Property>` names the row of the nearest handler of the referenced type above it (for example the products that refill one stamina, `EnergyProductListByEnergyHandler`). When the type has a scope, the scope is still set in its Inspector, and the handler above only narrows the rows of that scope. |
+| `<Type>ListBy<Property>Handler` | The same, for the rows whose `ref` property `<Property>` names the row of the nearest handler of the referenced type above it (for example the gift boxes that hold one item, `GiftBoxListByItemHandler` below an `ItemHandler`). When the type has a scope, the scope is still set in its Inspector, and the handler above only narrows the rows of that scope. |
 
-A list follows the handler above it only for a type without a scope. To list the rows of a scope, such as the quests of
-one quest group, set the scope on a `<Type>ListHandler` in its Inspector; to switch scopes while the game runs, such as
-a tab per quest group, call its `SetScope(...)` with the new scope.
+A list follows the handler above it only for a type without a scope. To list the rows of a scope, such as the rows of one
+group, set the scope on a `<Type>ListHandler` in its Inspector; to switch scopes while the game runs, such as a tab per
+group, call its `SetScope(...)` with the new scope.
 
 A list shows the rows GS2 holds at run time (the deployed master data, or the player's user data), each with the values
 of its asset-delivered properties.
 
-To show the time left until a timestamp of a row, such as a stamina's next recovery, use a `UiItem.countdown` (or the one
+To show the time left until a timestamp of a row, such as the end of a period, use a `UiItem.countdown` (or the one
 the dependency lists in `types.<Type>.uiComponents`) instead of a hand-written timer: it counts on the session's GS2 clock,
 which `DateTime.UtcNow` is not.
 
 A dependency's own UI components are generated with it, so a dependency used as it is needs nothing in the DSL beyond
-the dependency and what its surface asks for. `foundation-economy-currency` is an example: the transforms that deposit
-into a wallet (`DepositFreeCurrency`, `DepositCurrency`) are all the DSL needs, and no `Wallet` row is needed. The game
-shows a balance with the package's `Wallet` items (`FreeBalanceLabel`, `PaidBalanceLabel`, `TotalBalanceLabel`, listed
-under `types.Wallet.uiComponents`; classes `WalletFreeBalanceLabel` and so on) below a `WalletHandler` whose Inspector
-field `_slot` is the wallet slot (`0` for slot 0, the `slot` the transforms take); its row id is that slot as a decimal
-string (`"0"`).
-
-`micro-economy-quest` is another: its `Quest` item `StartButton` (class `QuestStartButton`, which calls `Start`) works
-below a quest list's item handler or a `QuestHandler` (whose Inspector fields `_id` and `_collection` are all it
-needs), and its `Progress` items `CompleteButton`, `IdleActiveToggle` and `RunningActiveToggle` (classes
-`ProgressCompleteButton`, `ProgressIdleActiveToggle`, `ProgressRunningActiveToggle`) work below a `ProgressHandler`.
-`Progress` is single entry, as a player has at most one quest in progress, so the `ProgressHandler` has no row id to
-set and holds the row `"progress"`. GS2 refuses every `Start` while a quest is in progress
-(the Console shows `quest.progress.progress.error.alreadyExists`), so gate the quest list's Start buttons with
-`ProgressIdleActiveToggle`: list the GameObject that holds them (the list's content parent, or a panel around the list)
-in its `_activeWhenTrue` and put the toggle on a GameObject that stays active, such as that panel's parent, never on the
-panel itself (see [UI components](#ui-components)). Or put one in the list's item prefab with that row's
-`QuestStartButton` in `_activeWhenTrue`, where it reads the `ProgressHandler` above the list. To disable Start instead
-of hiding it, add an `interactable` on `Quest` whose condition includes
-`UiCond.not(UiCond.truthy(UiSource.rowProp(quest.type("Progress"), "progress", "inProgress")))` (see
-[Another type's row](#another-types-row)). A player with no quest in progress, including one who never started any,
-has no GS2 progress, yet the `ProgressHandler` still holds the row, with `inProgress` `false` (the resource's
-`existenceProperty`): the condition is unknown only until the handler has loaded, and Start is enabled after that. Put
-what shows the quest in progress, with its `ProgressCompleteButton`, in the `_activeWhenTrue` of
-`ProgressRunningActiveToggle`, and put that toggle on a GameObject that stays active too, such as the parent of what it
-shows.
+the dependency and what its surface asks for: the game places the dependency's Handler and its items. Which Handler,
+which Inspector fields to set and which items to use are the package's own: read its usage notes,
+`surfaces/<packageId>.md`, when it has them ([Usage notes](#usage-notes)).
 
 Every list of a type is in the order of the type's sort setting (`sort` on a local type in
 [Keys and identity](#keys-and-identity), or on an overlay in [Overlay types](#overlay-types)). Rows whose keys are
@@ -1444,6 +1430,47 @@ namespace {{ namespacePrefix }}.GiftShop
 }
 ```
 
+## Usage notes
+
+`usageNotes` on `definePackage(...)` is Markdown that tells the authors of packages that depend on yours how to use it:
+which rows of its types to author, which of its transforms to call, which of its Handlers and items the game places
+and what to set on them, and what to check. Write it in a `USAGE.md` beside the entry and load it with a `?raw`
+import:
+
+```ts
+import usageNotes from "./USAGE.md?raw";
+```
+
+```ts
+usageNotes,
+```
+
+`example-gift-shop`'s `USAGE.md`:
+
+```text
+# example-gift-shop
+
+Gift boxes that put items of `example-inventory` into the player's inventory.
+
+## In the DSL
+
+- Author each `GiftBox` row with the `Item` it holds and how many (`count`). Opening consumes its `cost`; leave `cost`
+  out for a free box.
+
+## In the game
+
+- Place a `GiftBoxHandler` whose Inspector field `_id` is the gift box id, with `GiftBoxOpenButton` below it. Each press
+  opens the box once and adds its items.
+```
+
+The package keeps it as `usage.md`, and it reaches a dependent's author as `surfaces/<packageId>.md`, which
+`dsl surfaces` writes beside the package's surface, and as `usageNotes` in the surface. Notes that hold nothing but
+whitespace fail with `blankUsageNotes`; leave `usageNotes` out instead. A package with usage notes needs GS2 Studio
+2026.11.22 or later: its `package.json` says so in `engines.gs2studio`, and an older GS2 Studio refuses to load it.
+
+Write what the surface does not say, short and concrete. The surface already gives names, property types, transform
+parameters and what each UI item shows.
+
 ## Dependencies
 
 A package can use what another package of the same project publishes: a package installed into the project, or a
@@ -1452,9 +1479,9 @@ project, so it learns the dependency's names and ids from the dependency's surfa
 
 1. Put the dependency in the project: install it in GS2 Studio ("Add dependency" under a package's "Dependencies"), or
    build it into the project with `dsl build` first.
-2. Run `dsl surfaces --dir <project> --out <dir>`; it writes `<dir>/<packageId>.json` for every package of the project.
-   For a package you build yourself, the `dependency-surface.json` that `dsl build` writes beside its ledger has the
-   same content.
+2. Run `dsl surfaces --dir <project> --out <dir>`; it writes `<dir>/<packageId>.json` for every package of the project,
+   and `<dir>/<packageId>.md` for a package with usage notes: read them before you use the package. For a package you
+   build yourself, the `dependency-surface.json` that `dsl build` writes beside its ledger has the same content.
 3. Import the JSON and pass it to `dependencyPackage(surface)`.
 4. Declare the dependency in `definePackage({ dependencies: { [dep.packageId]: spec } })`.
 
@@ -1538,12 +1565,14 @@ Besides names and ids, the surface describes what a dependent needs to use them:
 | `types.<Type>.delegatedActions.<Method>` | `targetResource`, `targetActionKey` and `parameters`: the parameters the generated method takes from its caller, which a button's `args` gives, by name with `type` (the GS2 catalog's spelling, such as `[]transaction::Config`) and `required`. The method fills every other parameter of the action itself: the namespace, the access token, the keys of the row, and those the delegated action's `parameterOverrides` set. Give `args` every `required: true` parameter; when none is, `args` may be `undefined`. A button binds only a parameter of a scalar type (a string, number or bool); one of another type, such as `config`, keeps its default. `Gs2Exchange:RateModel.Exchange` and `Gs2Showcase:DisplayItem.Buy` also take a required `storeProductId` string, which `parameters` does not list, when a master data resource of the packages that make up the type has `Gs2Money2:VerifyReceiptByUserId` (a paid product) among its actions, written directly, in a static binding, or produced by an action transform it uses. `parameters` is absent when the action does not resolve (an action the catalog lacks, or a target resource that does not mount the type) or code generation blocks it, for the delegated actions of inline schemas (`inlineSchemas.<list>.delegatedActions`), and from older surfaces: then the surface does not say what the method takes. |
 | `types.<Type>.singleEntry` | `true` when the type has one row (see [Keys and identity](#keys-and-identity)). |
 | `types.<Type>.singleEntryRowId` | The id of that one row, for a single-entry type: the name of the type's first declaration in lower case, also when an overlay renames the type. It is the id of a row you author of the type and the `rowId` to pass to `UiSource.rowProp`. Absent for other types, and from older surfaces. |
+| `types.<Type>.compositeKey` | The names of the composite key's members in ascending order of their property ids: join the members' values with `.` in this order to make a row id (see [Keys and identity](#keys-and-identity)). An overlay that renames a member lists it under its new name. Absent for a type without a composite key, and from older surfaces (write the surface again with `dsl surfaces`). |
 | `types.<Type>.sort` | The order of the type's rows, `{ key, direction }` as an overlay's `sort` takes it (`key` is `null` for the id); absent when the rows are in ascending id order, and from older surfaces. |
 | `types.<Type>.shippedRowIds` | The ids of the rows this package ships of the type, sorted; `[]` when it ships none. Each package lists only its own rows: the rows of a type are those of every surface entry with the same `canonicalPackageId` and `canonicalTypeId`, plus those every surface lists under `shippedRowsOfDependencyTypes."<canonicalPackageId>:<canonicalTypeId>"`. These rows are provided, so do not author them: a row you author with a listed id replaces the shipped row and all its values (change some values with `overlayInstance` instead). Rows with other ids are added beside them, except on a single-entry type, whose one row is the shipped one. A row an `overlayInstance` suppresses is still listed. When no surface lists a row and a build names the type in `No master data is registered for domain model "<Type>"`, the rows are yours to author. |
-| `types.<Type>.uiComponents.<className>` | The UI items on the type, the package's own and those of the packages it overlays (`{}` for none), by the class name the item was declared with, not the generated class: key `StartButton` on `Quest` is the generated class `QuestStartButton` (`<Type><className>`; see [Item options](#item-options)). Each gives `kind` (`label`, `buttonAction`, ...), `name` (the item's label in GS2 Studio's editor, which is not part of any class name), the declaring `packageId` and, for a button, the delegated action `method` it calls. An inline schema lists its items under `inlineSchemas.<list>.uiComponents`. Code generation gives the items of an overlay, renamed or not, the same generated classes as the type's, so an item you add with a listed class name replaces the listed item (`dsl build` warns about it). Reuse a listed item instead of adding one that shows the same. |
+| `types.<Type>.uiComponents.<className>` | The UI items on the type, the package's own and those of the packages it overlays (`{}` for none), by the class name the item was declared with, not the generated class: key `OpenButton` on `GiftBox` is the generated class `GiftBoxOpenButton` (`<Type><className>`; see [Item options](#item-options)). Each gives `kind` (`label`, `buttonAction`, ...), `name` (the item's label in GS2 Studio's editor, which is not part of any class name), the declaring `packageId`, for a button the delegated action `method` it calls, for a `templateLabel` its `template` (one text, or one per locale keyed by tag; `{key}` names a source), for a `label`, `countdown` or `templateLabel` the `fallbackText` it shows while its value is unset (absent when it has none: then it shows empty text), and the item's `description` when it has one. An inline schema lists its items under `inlineSchemas.<list>.uiComponents`. Code generation gives the items of an overlay, renamed or not, the same generated classes as the type's, so an item you add with a listed class name replaces the listed item (`dsl build` warns about it). Reuse a listed item instead of adding one that shows the same. |
 | `types.<Type>.generatedHandlers` | The classes Unity code generation writes for the rows of the type, judged on the package and its dependencies: `<Type>Handler`, and for a type whose rows a GS2 model lists, `<Type>ListHandler`, `<Type>ListItemHandler` and one `<Type>ListBy<Ref>Handler` per reference it can list by (see [Rows in the game](#rows-in-the-game)). `<Type>` is the type's one generated name, which also starts the class of each of its UI items; an overlay keeps it unless it renames the type ([Item options](#item-options)). `[]` when it writes none: a UI component on the type, or a `UiSource.rowProp` of it, then fails `dsl build` unless your package mounts its overlay of the type with a resource of its own. The element Handlers of an inline schema are not listed. Absent when code generation refuses the type. |
 | `types.<Type>.mountedBy` | `masterData` and `userData`: the GS2 models (`<service>.<Model>`) of this package's own resources mounted on the type, sorted. A type mounted only by a namespace, such as `CurrencyStore` (`money2.Namespace`), gets no Handler. Other packages that overlay the type list their resources in their own surfaces. |
 | `shippedRowsOfDependencyTypes` | The ids of the rows this package ships of a dependency's type it does not declare (`instance(dep.type("<Type>"), ...)`), keyed `<canonicalPackageId>:<canonicalTypeId>` of the type, as its surface entries publish them. |
+| `usageNotes` | The package's usage notes ([Usage notes](#usage-notes)); absent when it has none. `dsl surfaces` also writes them as `<dir>/<packageId>.md`. |
 | `actionTransformSignatures.<Name>` | `category` (`acquire`, `consume` or `verify`) and `parameters`: per parameter in declaration order, `type`, `required` and, only when the parameter gives one, `description` (one text, not per locale). A `ref<T>` parameter takes a row id of `T`. |
 
 A surface written by an older GS2 Studio has neither `propertyDetails` nor `actionTransformSignatures`; `transformCall` and `transformProgram` then fail to compile and
@@ -1589,7 +1618,8 @@ throw. Write it again with `dsl surfaces`.
         "StockLabel": {
           "kind": "templateLabel",
           "name": "Item",
-          "packageId": "example-inventory"
+          "packageId": "example-inventory",
+          "template": "{id} x{count}"
         }
       },
       "properties": {
@@ -1674,18 +1704,7 @@ a type that package `<packageId>` declares, which need not be the package whose 
 2. Author the row with `instance(other.type("<Type>"), id, values)`, with the values its `propertyDetails` ask for.
 3. Give that row id as the `ref` value.
 
-A limited-time quest is an example. `micro-economy-quest` keeps the period on the quest collection, not on `Quest`:
-`QuestCollection.schedule` is `ref<foundation-economy-schedule:Schedule>`, GS2's challenge period of the quest group,
-which holds for every quest in the collection. To limit one quest, give it a collection of its own: declare
-`foundation-economy-schedule` (`github:gs2io/gs2-studio-package` for the official package), author
-`instance(schedule.type("Schedule"), "winter_event", { scheduleType: "absolute", repeatType: "always", startAt:
-"2026-11-30T15:00:00Z", endAt: "2026-12-31T14:59:59Z" })` (1 to 31 December 2026 in Japan; timestamps are UTC, see
-[Property types](#property-types)) and `instance(quest.type("QuestCollection"), "winter_event", { schedule:
-"winter_event" })`, and give the quest's row `collection: "winter_event"`.
-
-A game lists quests by collection (a `QuestListHandler` whose `_collection` is set to one collection; see
-[Rows in the game](#rows-in-the-game)), so a scene that lists the other collection does not show this quest: the game
-must list the new collection as well, with another list or by switching the list's scope with `SetScope(...)`.
+A dependency's usage notes give examples of such rows when it has them.
 
 ## The id ledger
 
@@ -1821,7 +1840,7 @@ warnings` when there is none (`--json`: `diagnostics` is `[]`):
 | Line | Fix |
 | --- | --- |
 | `[warning] <dependency> / <Type>::id: ... No master data is registered for domain model "<Type>", so <resource> resource cannot be expanded.` | The dependency's GS2 resource needs rows of `<Type>` from the project. Add them with `instance(dep.type("<Type>"), id, values)`, with a value for each property `types.<Type>.propertyDetails` of the surface lists as `requirement: "always"`, except `id` (the row id), `userData` properties and action lists, and for each `conditional` one with `requiredWhenMet: true` unless the row's values rule out its `condition`. The line's remedy names that call and that surface key with the type's name; it keeps `<Type>` when the warning names an inline schema or an unresolved type rather than a type `dep.type()` takes. An inline schema's rows are elements of the host type's list property (`dep.inlineElements(...)`). |
-| `... is a dependency the DSL cannot change, so these are fixed through the dependency that brings it in: ...` | A defect of the dependency itself. Remove the dependency the message names from the DSL when the package does not need it; the update or removal the message leaves to the project's owner is made in GS2 Studio. |
+| `... is a dependency whose own definitions the DSL cannot change, so the findings in them are fixed through the dependency that brings it in: ...` | A defect in the dependency's own definitions, said once for the package; a finding about rows, which the DSL adds or overrides, is not among them. Remove the dependency the message names from the DSL when the package does not need it; the update or removal the message leaves to the project's owner is made in GS2 Studio. |
 | `[error] ... the required arguments (...) of action transform "..." have no value for row "..."` | A transform argument reads a property the row has no value for. Give every row the value, also the dependency's rows (`overlayInstance`). |
 | A line about another package that this DSL does not change | Leave it; tell the user about it instead of building again. |
 | Any other line | Fix the DSL as the message says. Messages written for the editor name the editor's steps. |
@@ -1834,7 +1853,8 @@ These lines do not include what Unity code generation alone refuses: run `"<GS2 
 `CLI_DSL_PACKAGE_INVALID` prints each problem as a JSON object; its `kind` is one of these. The other fields name the
 type, property, resource or component involved. A `restoreFailure` is printed as its plain message, and a property name
 that resolves to nothing (`unresolvedPropertySlot`, `uiComponentUnknownProperty`) as
-`<where>: "<name>" is not a property of "<Type>" (properties: ...)`.
+`<where>: "<name>" is not a property of "<Type>" (properties: ...)`. `duplicateActionPropertyTransformTarget` is printed
+as a sentence that names the transforms and says how to combine them.
 
 | Kind | Cause |
 | --- | --- |
@@ -1844,6 +1864,7 @@ that resolves to nothing (`unresolvedPropertySlot`, `uiComponentUnknownProperty`
 | `reservedPropertyName` | A property named `id`. |
 | `duplicateDomainTypeName`, `duplicatePropertyName` | Two types, or two properties of one type, share a name. |
 | `duplicateOverlaySource` | Two overlays of the same source type. |
+| `duplicateActionPropertyTransformTarget` | An overlay attaches two transforms to one property (`targetProperty`, `transformNames`), whatever their `mode`. Define one transform in this package whose delegation outputs call each of them and attach that one. |
 | `domainTypeDefinitionNotRegistered` | A definition used without being listed in `domainTypes`; `context` says where it was used. |
 | `invalidRefTarget` | `PT.ref(...)` names a type the package does not include. |
 | `invalidInstanceType` | A row of a type the package does not declare. |
@@ -1880,6 +1901,7 @@ that resolves to nothing (`unresolvedPropertySlot`, `uiComponentUnknownProperty`
 | `uiComponentTemplateLabelLocaleInvalid` | A template per locale with no locale, a tag that is no BCP 47 locale, one locale twice, or empty text (`issue.kind`). |
 | `uiComponentTemplateLabelLocalePlaceholderMissing` | `locale`'s template leaves out `{key}`, which another locale's template uses. |
 | `unsafeCodeTemplateOutputFileName` | A code template output name that cannot be written as a file. |
+| `blankUsageNotes` | `usageNotes` that is not text or holds nothing but whitespace. |
 
 ## Exported types
 
