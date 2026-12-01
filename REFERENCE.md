@@ -1764,6 +1764,8 @@ Rules:
 
 - The first build runs with `--write-ledger`; it creates the ledger. Later builds that add types, properties, rows or
   transforms need `--write-ledger` again, which only adds missing `random` tokens and never changes existing values.
+  That includes the first `defineUiComponent`, delegated action, `UiCond.rowElement` or `UiSource.rowProp` on a
+  dependency's type you declare no overlay of: the package hosts it on a local overlay, whose token is `type:<Type>`.
 - Never change an existing id: other packages and projects refer to it.
 - Renaming a type, property, row or transform changes its token, and the build fails, also with `--write-ledger`. When
   the old token and the new one are the only pair of their kind and owner (the same type for a property or row), or a

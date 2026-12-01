@@ -6037,7 +6037,7 @@ type UiImageMode = UiImageModeSnapshotDto;
 type UiTableBandEdge = "lower" | "upper";
 /**
  * `TName` is the property names a source may read from the component's row. Each helper takes it from where its result goes
- * (its parameters are `NoInfer`), so `defineUiComponent`'s target passes its names down to `UiSource.prop(...)`, and a stale
+ * (its parameters, or the values of a record parameter, are `NoInfer`), so `defineUiComponent`'s target passes its names down to `UiSource.prop(...)`, and a stale
  * name fails on its own literal. A helper whose result goes nowhere typed names no property.
  */
 export type UiPropertySourceSpec<TName extends string = string> = {
@@ -6192,10 +6192,10 @@ export declare const UiItem: {
 		readonly clamp?: boolean;
 		readonly min?: NoInfer<UiGaugeBoundSourceSpec<TName>>;
 	}) => UiItemSpec<TName>;
-	readonly buttonAction: <TName extends string = never>(componentClassName: string, methodName: string, args?: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions) => UiItemSpec<TName>;
+	readonly buttonAction: <TName extends string = never>(componentClassName: string, methodName: string, args?: Readonly<Record<string, NoInfer<UiValueSourceSpec<TName>>>>, options?: UiItemOptions) => UiItemSpec<TName>;
 	readonly activeToggle: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
 	readonly interactable: <TName extends string = never>(componentClassName: string, condition: NoInfer<UiConditionSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
-	readonly templateLabel: <TName extends string = never>(componentClassName: string, template: UiTemplateText, sources: NoInfer<Readonly<Record<string, UiValueSourceSpec<TName>>>>, options?: UiItemOptions & {
+	readonly templateLabel: <TName extends string = never>(componentClassName: string, template: UiTemplateText, sources: Readonly<Record<string, NoInfer<UiValueSourceSpec<TName>>>>, options?: UiItemOptions & {
 		readonly fallbackText?: string;
 	}) => UiItemSpec<TName>;
 };

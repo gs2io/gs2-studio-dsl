@@ -57,7 +57,9 @@ commands below with the executable's path; the first build writes the ledger. It
    It adds the package with the id `definePackage({ id })` declares beside the project's other packages, which stay as
    they are; later builds replace that package. Only a DSL that declares the id `local-project` replaces `local-project`.
 6. Later builds: the same command without `--write-ledger`. Add `--write-ledger` only when the build reports missing
-   ledger tokens for things you added (a type, property, row or transform) and reports no token as "not current".
+   ledger tokens for things you added (a type, property, row or transform, or the first UI component, delegated action,
+   `UiCond.rowElement` or `UiSource.rowProp` on a dependency's type you declare no overlay of, which adds that type's
+   token) and reports no token as "not current".
    A "not current" token means a rename or removal: handle it as in section 4 first.
 7. Read what a build that saved the package prints on stderr: the `[error]` and `[warning]` lines `project check`
    reports for the project. The build exits with 0 because it saved the package, but each line says what deploy or code
