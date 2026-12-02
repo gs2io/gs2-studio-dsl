@@ -5145,14 +5145,14 @@ interface MasterDataResourceCommonSpec {
 interface MasterDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> extends MasterDataResourceCommonSpec {
 	readonly model: ModelRef<S, M>;
 	readonly bindings?: BindingRecord<ModelSchemaOf<S, M>>;
-	readonly arrayChildren?: Partial<Record<ArrayPropertyNameOf<ModelSchemaOf<S, M>> | (string & {}), readonly MasterDataResourceDef[]>>;
+	readonly arrayChildren?: Partial<Readonly<Record<ArrayPropertyNameOf<ModelSchemaOf<S, M>> | (string & {}), readonly MasterDataResourceDef[]>>>;
 }
 interface MasterDataResourceDefSpec extends MasterDataResourceCommonSpec {
 	readonly model: {
 		readonly service: string;
 		readonly modelName: string;
 	};
-	readonly bindings?: Record<string, unknown>;
+	readonly bindings?: Readonly<Record<string, unknown>>;
 	readonly arrayChildren?: Readonly<Record<string, readonly MasterDataResourceDef[] | undefined>>;
 }
 export interface MasterDataResourceDef {
@@ -5246,7 +5246,7 @@ interface UserDataResourceDefSpec extends UserDataResourceCommonSpec {
 		readonly service: string;
 		readonly modelName: string;
 	};
-	readonly bindings?: Record<string, unknown>;
+	readonly bindings?: Readonly<Record<string, unknown>>;
 }
 export interface UserDataResourceDef {
 	readonly kind: "userDataResourceDef";
@@ -5344,7 +5344,7 @@ export declare const Bind: {
 	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
 	readonly skip: () => RuntimeBindingDirective;
 	readonly null: () => RuntimeBindingDirective;
-	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Record<TName, RuntimeBindingDirective>>;
+	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Readonly<Record<TName, RuntimeBindingDirective>>>;
 	readonly expression: (expression: string) => RuntimeBindingDirective;
 	readonly resourceKey: () => RuntimeBindingDirective;
 	readonly placeholder: (value: string) => RuntimeBindingDirective;
@@ -5850,13 +5850,13 @@ export interface TransformCall<TName extends string = never> {
 }
 type SortDirection = "asc" | "desc";
 export type InstanceValues = Readonly<Record<string, FileDomainPropertyValueDto | undefined>>;
-type RequiredPropKeys<TProps extends Record<string, PropertySpec>> = {
+type RequiredPropKeys<TProps extends Readonly<Record<string, PropertySpec>>> = {
 	[K in keyof TProps & string]: IsRequiredProperty<TProps[K]> extends true ? K : never;
 }[keyof TProps & string];
-type OptionalPropKeys<TProps extends Record<string, PropertySpec>> = {
+type OptionalPropKeys<TProps extends Readonly<Record<string, PropertySpec>>> = {
 	[K in keyof TProps & string]: IsRequiredProperty<TProps[K]> extends true ? never : K;
 }[keyof TProps & string];
-type InferredProps<TProps extends Record<string, PropertySpec>> = {
+type InferredProps<TProps extends Readonly<Record<string, PropertySpec>>> = {
 	readonly [K in RequiredPropKeys<TProps>]: PropertyValueOf<TProps[K]>;
 } & {
 	readonly [K in OptionalPropKeys<TProps>]?: PropertyValueOf<TProps[K]>;
@@ -5865,7 +5865,7 @@ type PublishedProps<TOptions> = TOptions extends {
 	readonly publishedProperties?: infer P;
 } ? {
 	readonly [K in keyof P & string]?: FileDomainPropertyValueDto;
-} : Record<string, never>;
+} : Readonly<Record<string, never>>;
 type KnownNames<T> = string extends keyof T ? [
 	T[keyof T & string]
 ] extends [
@@ -5953,12 +5953,12 @@ interface SortSpec<TKey extends string = string> {
 	readonly key: TKey | "id" | null;
 	readonly direction?: SortDirection;
 }
-interface InlineElementSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>> {
+interface InlineElementSpec<TProps extends Readonly<Record<string, PropertySpec>> = Readonly<Record<string, PropertySpec>>> {
 	readonly properties: TProps;
 	readonly elementKey?: readonly KnownNames<NoInfer<TProps>>[];
 	readonly sort?: SortSpec<KnownNames<NoInfer<TProps>>>;
 	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
-	readonly localizedProperties?: Partial<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>;
+	readonly localizedProperties?: Partial<Readonly<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>>;
 	readonly delegatedActions?: Readonly<Record<string, DelegatedActionDef>>;
 }
 export interface InlineElementDef<TName extends string = string, TProps extends InstanceValues = InstanceValues> {
@@ -5968,14 +5968,14 @@ export interface InlineElementDef<TName extends string = string, TProps extends 
 	readonly spec: InlineElementSpec;
 	readonly __props?: TProps;
 }
-export declare function defineInlineElement<TName extends string, TProps extends Record<string, PropertySpec>>(name: TName, spec: InlineElementSpec<TProps>): InlineElementDef<TName, InferredProps<TProps>>;
-interface LocalDomainTypeSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>> {
+export declare function defineInlineElement<TName extends string, TProps extends Readonly<Record<string, PropertySpec>>>(name: TName, spec: InlineElementSpec<TProps>): InlineElementDef<TName, InferredProps<TProps>>;
+interface LocalDomainTypeSpec<TProps extends Readonly<Record<string, PropertySpec>> = Readonly<Record<string, PropertySpec>>> {
 	readonly properties?: TProps;
 	readonly singleEntry?: boolean;
 	readonly compositeKey?: readonly KnownNames<NoInfer<TProps>>[];
 	readonly sort?: SortSpec<KnownNames<NoInfer<TProps>>>;
 	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
-	readonly localizedProperties?: Partial<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>;
+	readonly localizedProperties?: Partial<Readonly<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>>;
 	readonly delegatedActions?: Readonly<Record<string, DelegatedActionDef>>;
 }
 export interface LocalDomainTypeDef<TName extends string = string, TProps extends InstanceValues = InstanceValues> {
@@ -5984,7 +5984,7 @@ export interface LocalDomainTypeDef<TName extends string = string, TProps extend
 	readonly spec: LocalDomainTypeSpec;
 	readonly __props?: TProps;
 }
-export declare function defineDomainType<TName extends string, TProps extends Record<string, PropertySpec> = Record<string, never>>(name: TName, spec?: LocalDomainTypeSpec<TProps>): LocalDomainTypeDef<TName, InferredProps<TProps>>;
+export declare function defineDomainType<TName extends string, TProps extends Readonly<Record<string, PropertySpec>> = Readonly<Record<string, never>>>(name: TName, spec?: LocalDomainTypeSpec<TProps>): LocalDomainTypeDef<TName, InferredProps<TProps>>;
 type OverlayCompositeKeySpec<TName extends string = string> = {
 	readonly kind: "inherit";
 } | {
@@ -5994,7 +5994,7 @@ type OverlayCompositeKeySpec<TName extends string = string> = {
 	readonly members: readonly TName[];
 };
 type OverlayActionPropertyTransformsSpec<TName extends string = string> = readonly OverlayActionPropertyTransformDef<TName>[] | ((prop: (propertyName: TName) => DomainPropertyArgumentSourceDef<TName>) => readonly OverlayActionPropertyTransformDef<TName>[]);
-interface OverlayDomainTypeSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>, TName extends string = string> {
+interface OverlayDomainTypeSpec<TProps extends Readonly<Record<string, PropertySpec>> = Readonly<Record<string, PropertySpec>>, TName extends string = string> {
 	readonly properties?: TProps;
 	readonly sort?: SortSpec<TName>;
 	readonly compositeKey?: OverlayCompositeKeySpec<TName>;
@@ -6007,7 +6007,7 @@ interface OverlayDomainTypeSpec<TProps extends Record<string, PropertySpec> = Re
 	readonly actionPropertyTransforms?: OverlayActionPropertyTransformsSpec<TName>;
 	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
 	/** Labels the overlay's added properties and its id; inherited ones keep the labels their source gives. */
-	readonly localizedProperties?: Partial<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>;
+	readonly localizedProperties?: Partial<Readonly<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>>;
 	readonly delegatedActions?: Readonly<Record<string, DelegatedActionDef>>;
 }
 export interface OverlayDomainTypeDef<TName extends string = string, TProps extends InstanceValues = InstanceValues, TPublished extends InstanceValues = InstanceValues> {
@@ -6018,7 +6018,7 @@ export interface OverlayDomainTypeDef<TName extends string = string, TProps exte
 	readonly __props?: TProps;
 	readonly __published?: TPublished;
 }
-export declare function defineOverlayDomainType<TName extends string, TOptions extends DependencyOverlayOptions, TProps extends Record<string, PropertySpec> = Record<string, never>>(name: TName, source: TOptions, spec?: OverlayDomainTypeSpec<TProps, KnownNames<NoInfer<TProps>> | KnownNames<PublishedProps<TOptions>> | "id" | PropertyIdText>): OverlayDomainTypeDef<TName, InferredProps<TProps>, PublishedProps<TOptions>>;
+export declare function defineOverlayDomainType<TName extends string, TOptions extends DependencyOverlayOptions, TProps extends Readonly<Record<string, PropertySpec>> = Readonly<Record<string, never>>>(name: TName, source: TOptions, spec?: OverlayDomainTypeSpec<TProps, KnownNames<NoInfer<TProps>> | KnownNames<PublishedProps<TOptions>> | "id" | PropertyIdText>): OverlayDomainTypeDef<TName, InferredProps<TProps>, PublishedProps<TOptions>>;
 export type DomainTypeDef<TName extends string = string, TProps extends InstanceValues = InstanceValues, TPublished extends InstanceValues = InstanceValues> = LocalDomainTypeDef<TName, TProps> | OverlayDomainTypeDef<TName, TProps, TPublished>;
 type DomainTypeTarget = DomainTypeDef | DependencyDomainTypeRef;
 type LazyDomainTypeTarget = DomainTypeTarget | (() => DomainTypeTarget);
