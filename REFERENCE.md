@@ -768,6 +768,31 @@ takes the shapes of an action program argument instead, which name a property th
 (`{ kind: "domainProperty", source: Source.direct(...) }`; see
 [Action programs and arguments](#action-programs-and-arguments)).
 
+### Which surface to overlay from
+
+A type can appear in the surfaces of several dependencies: the package that declares it, and each package that overlays
+it, such as a character package's `Character` and a grade package that adds `grade` to it. Every surface entry with the
+same `canonicalPackageId` and `canonicalTypeId` is the same type, and your package has one overlay of it whichever
+surface you start from: `dep.overlay(...)` of two of those surfaces in two `defineOverlayDomainType` fails with
+`duplicateOverlaySource`, and `defineUiComponent`, `delegatedActions`, `UiCond.rowElement` and `UiSource.rowProp` use that
+one overlay whichever of those surfaces their `dep.type(...)` comes from.
+
+The surface you start from decides the names the overlay can use. Each surface publishes the type with its own package's
+names and the names it inherits: the grade package's surface lists `grade` and the character package's properties, while
+the character package's surface does not list `grade`. Make the overlay from the surface of the package whose names you
+need. Your overlay then extends the declaration that surface publishes (for the grade package's surface, the grade
+package's overlay of `Character`), so it inherits everything that declaration has.
+
+Code generation writes one file per class name on the type, whichever package declares the item.
+An item of yours whose class name the surface you overlay from lists under `types.<Type>.uiComponents` replaces that
+item, and `dsl build` warns about it ([Dependencies](#dependencies)). An item whose class name only another package's
+overlay of the type uses makes `dsl build` warn too when your package depends on that package, directly or through
+another dependency, because `dsl build` cannot tell whether the two items generate the same code. If they generate
+different code, `project check` and `codegen unity` then fail: the two packages
+`each generate GS2Studio/Generated/Handlers/UI/<Type><className>.cs with different content`. Before adding an item, read
+`types.<Type>.uiComponents` in each surface that lists the type, and give the item a class name none of them lists,
+unless it is meant to replace an item of the surface you overlay from.
+
 ## Inline elements
 
 An inline element is the element type of a list property: each row of the host type holds a list of elements, and the
@@ -1059,7 +1084,7 @@ const AcquireItem = defineActionTransform("AcquireItem", {
 | --- | --- |
 | `category` | `"verify" \| "consume" \| "acquire"`: the transaction phase of the produced actions. |
 | `parameters?` | `{ [name]: { type, description?, required? } }`. `type` is a primitive, enum, `ref` or action type, or a list of one; `required` defaults to `true`. An inline or inline element type fails with `unsupportedTransformParameterType`. |
-| `outputs` | Array of direct outputs (`{ kind: "direct", actionName, resource?, parameterMappings?, conditions? }`) or delegation outputs (`{ kind: "delegation", target, arguments?, conditions? }`). |
+| `outputs` | Array of direct outputs (`{ kind: "direct", actionName, resource?, parameterMappings?, conditions? }`) or delegation outputs (`{ kind: "delegation", target, arguments?, conditions? }`). Outputs built in a helper or with `flatMap` need the annotation `ActionTransformOutputSpec[]` ([Exported types](#exported-types)). |
 
 A direct output's `parameterMappings` maps each request field of the action to its value, made with `OutputMap`. Field
 paths may index arrays: `{ "acquireCounts[0].count": OutputMap.parameter("count") }`.
@@ -1078,6 +1103,15 @@ Direct output `resource` is a local resource handle (or `() => resource`), or
 An output's `conditions` is `{ sourceParameter, operator, value }[]`: produce the output only when every parameter
 compares to its `value` with its `operator` (`"eq"`, `"neq"`, `"gt"`, `"gte"`, `"lt"`, `"lte"`). `"gt"`, `"gte"`, `"lt"`
 and `"lte"` apply only to numeric parameters; list and action parameters cannot be condition sources.
+
+Conditions are decided when GS2 Studio builds the master data to deploy (`dsl build`, `project check` and
+`deploy generate`), once for each row whose resource calls the transform, from the arguments that row gives. A delegation
+output's conditions apply to every action the transform it calls produces for it. An output whose conditions do not hold,
+or whose condition parameter gets no argument, is left out of the row's actions. A condition on an argument whose value
+exists only when GS2 runs the action, a `placeholder` such as `#{userId}` or a `config` key, cannot be decided: the build
+reports `the condition of output <n> (<action>) depends on runtime argument "<parameter>"` as an error, and the package
+cannot be deployed until the condition uses an argument the row gives. `deploy generate` writes each row's actions into
+`<packageId>.yaml`, where you can see which outputs a row got.
 
 A delegation output's `target` is the transform it calls: a local `ActionTransformDef` (or `() => transform`), or
 `{ transformPackageId, transformId }` for a dependency's. Its `arguments` maps each parameter of the target to
@@ -1127,9 +1161,143 @@ no step of its own to undo one.
 | --- | --- |
 | `targetActionKey` | The catalog action, `Gs2<Service>:<Model>.<Method>`. |
 | `targetResource` | A master or user data resource handle (or `() => resource`) of this package. A resource of another package fails with `invalidDelegatedActionResourceRef`. |
-| `parameterOverrides?` | `{ parameterName, source }[]`. `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }` (a property of the host type), `{ kind: "actionLiteral", value }` or `{ kind: "listEntries", entries }`. Parameters you do not override are left to the generated method's caller. |
+| `parameterOverrides?` | `{ parameterName, source }[]`. `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }` (a property of the host type), `{ kind: "actionLiteral", value }` or `{ kind: "listEntries", entries }` (a list parameter, such as `config`; see [Passing a row's values to a dependency's rate model](#passing-a-rows-values-to-a-dependencys-rate-model)). Parameters you do not override are left to the generated method's caller. |
 
 Registering on a type the package does not include in `domainTypes` fails with `domainTypeDefinitionNotRegistered`.
+
+### Passing a row's values to a dependency's rate model
+
+`{ kind: "listEntries", entries }` gives a list parameter one element per entry:
+
+| Entry | Element |
+| --- | --- |
+| `{ kind: "value", source }` | One value of the element type, for a list of strings, numbers or bools. |
+| `{ kind: "fields", fields: [{ name, source }, ...] }` | An element with those fields, for a list of models, such as the `key` and `value` of a `config` entry (`[]transaction::Config`). |
+
+Each `source` is `{ kind: "static", value }`, a fixed value (a field takes a string, number, bool or `null`), or
+`{ kind: "domainProperty", propertyName }`, the value of the host row's property when the generated method runs:
+`"id"`, a property of the host type, or for a dependency's type a published property name or id. Give a field a
+property of the field's type: a number property for the string `value` of a `config` entry passes `dsl build` and fails
+to compile in Unity.
+
+`Gs2Exchange:RateModel.Exchange` takes `config`, and GS2-Exchange replaces each `#{<key>}` in the rate model's actions
+with the `value` of the entry with that `key` when the player exchanges. A rate model mounted on a dependency's type
+(`mount: dep.type("<Type>")`) gets a value of the row it is exchanged for this way:
+
+1. Write `#{<key>}` where the action needs the value: `{ kind: "placeholder", value: "#{<key>}" }` in
+   `dep.transformProgram`, or `Arg.placeholder(parameterName, "#{<key>}")`.
+2. Register the delegated action in the package form with `target: dep.type("<Type>")`, and give `config` one
+   `fields` entry per key, its `value` from the row's property.
+
+Master data cannot hold a value that differs between players, so this is how such a rate model gets a user data
+property of the row, such as the `propertyId` of a character a player owns. A button cannot set `config` itself: give
+it in `parameterOverrides`.
+
+`example-item-sample` gives every row of `example-inventory`'s `Item` a rate model that grants one of the item, and a
+button that exchanges it. It passes the row's `id`, which the rate model could also bind itself; a user data property
+is passed the same way:
+
+```ts
+import {
+  Bind,
+  defineMasterDataResource,
+  definePackage,
+  defineUiComponent,
+  dependencyPackage,
+  type LocalizedDisplay,
+  Source,
+  transactionSettingV2,
+  UiItem,
+} from "gs2-studio-dsl";
+import { GS2 } from "gs2-studio-dsl/gs2";
+
+import inventorySurface from "./surfaces/example-inventory.json" with { type: "json" };
+
+function text(label: string, description: string): LocalizedDisplay {
+  return { en: { label, description } };
+}
+
+const inventory = dependencyPackage(inventorySurface);
+const Item = inventory.type("Item");
+
+// One rate model for each row of the dependency's Item. Its acquire action names the item as `#{itemName}`, which
+// GS2-Exchange replaces with the value of the `config` entry whose key is `itemName` when the player exchanges.
+const SampleRateModel = defineMasterDataResource({
+  model: GS2.exchange.RateModel,
+  mount: Item,
+  bindings: { name: Bind.domainProperty(Source.direct(Item, "id")) },
+  arrayChildren: {
+    acquireActions: [
+      defineMasterDataResource({
+        model: GS2.transaction.AcquireAction,
+        mount: Item,
+        actionProgram: inventory.transformProgram("AcquireItem", {
+          itemName: { kind: "placeholder", value: "#{itemName}" },
+          count: { kind: "static", value: 1 },
+        }),
+      }),
+    ],
+  },
+});
+
+export const exampleItemSample = definePackage({
+  id: "example-item-sample",
+  version: "0.0.1",
+  display: text("Item samples", "A button on every item that grants one of it."),
+  dependencies: {
+    [inventory.packageId]: "*",
+  },
+  masterDataResources: [
+    defineMasterDataResource({
+      model: GS2.exchange.Namespace,
+      bindings: {
+        name: Bind.static("ItemSample"),
+        ...Bind.nulls(
+          "acquireAwaitScript",
+          "exchangeScript",
+          "incrementalExchangeScript",
+          "logSetting"
+        ),
+        transactionSettingV2: transactionSettingV2(),
+      },
+      children: [SampleRateModel],
+    }),
+  ],
+  // The package form hosts the method on this package's overlay of the dependency's Item. The generated method fills
+  // `config` with one entry: the key `itemName` and, as its value, the `id` of the row its handler holds.
+  delegatedActions: [
+    {
+      target: Item,
+      methodName: "TakeSample",
+      action: {
+        targetActionKey: "Gs2Exchange:RateModel.Exchange",
+        targetResource: SampleRateModel,
+        parameterOverrides: [
+          { parameterName: "count", source: { kind: "static", value: 1 } },
+          {
+            parameterName: "config",
+            source: {
+              kind: "listEntries",
+              entries: [
+                {
+                  kind: "fields",
+                  fields: [
+                    { name: "key", source: { kind: "static", value: "itemName" } },
+                    { name: "value", source: { kind: "domainProperty", propertyName: "id" } },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  uiComponents: [
+    defineUiComponent(Item, { items: [UiItem.buttonAction("SampleButton", "TakeSample")] }),
+  ],
+});
+```
 
 ## UI components
 
@@ -1570,7 +1738,7 @@ Besides names and ids, the surface describes what a dependent needs to use them:
 | Key | Describes |
 | --- | --- |
 | `types.<Type>.propertyDetails.<property>` | `type` (`int32`, `string`, `localizedString`, `enum<a\|b>`, `ref<Item>`, `inline<Item>`, `list<...>`, `consumeAction` and the other action kinds; `list<inlineElement>` for an inline element list, whose schema is under `inlineSchemas`; another package's type as `<packageId>:<Type>`), `requirement` (`always`, `never` or `conditional`), for a `conditional` one `condition` and `requiredWhenMet` as `.requiredWhen(condition, requiredWhenMet)` takes them (`condition` names properties of the same type; see [Conditions](#conditions) for its form), `bindingHint` (`none`, `masterData`, `userData` or `assetDelivery`) and `display` (label and description per locale; absent when the property has none). |
-| `types.<Type>.delegatedActions.<Method>` | `targetResource`, `targetActionKey` and `parameters`: the parameters the generated method takes from its caller, which a button's `args` gives, by name with `type` (the GS2 catalog's spelling, such as `[]transaction::Config`) and `required`. The method fills every other parameter of the action itself: the namespace, the access token, the keys of the row, and those the delegated action's `parameterOverrides` set. Give `args` every `required: true` parameter; when none is, `args` may be `undefined`. A button binds only a parameter of a scalar type (a string, number or bool); one of another type, such as `config`, keeps its default. `Gs2Exchange:RateModel.Exchange` and `Gs2Showcase:DisplayItem.Buy` also take a required `storeProductId` string, which `parameters` does not list, when a master data resource of the packages that make up the type has `Gs2Money2:VerifyReceiptByUserId` (a paid product) among its actions, written directly, in a static binding, or produced by an action transform it uses. `parameters` is absent when the action does not resolve (an action the catalog lacks, or a target resource that does not mount the type) or code generation blocks it, for the delegated actions of inline schemas (`inlineSchemas.<list>.delegatedActions`), and from older surfaces: then the surface does not say what the method takes. |
+| `types.<Type>.delegatedActions.<Method>` | `targetResource`, `targetActionKey` and `parameters`: the parameters the generated method takes from its caller, which a button's `args` gives, by name with `type` (the GS2 catalog's spelling, such as `[]transaction::Config`) and `required`. The method fills every other parameter of the action itself: the namespace, the access token, the keys of the row, and those the delegated action's `parameterOverrides` set. Give `args` every `required: true` parameter; when none is, `args` may be `undefined`. A button binds only a parameter of a scalar type (a string, number or bool); one of another type, such as `config`, keeps its default unless the delegated action's `parameterOverrides` sets it ([Passing a row's values to a dependency's rate model](#passing-a-rows-values-to-a-dependencys-rate-model)). `Gs2Exchange:RateModel.Exchange` and `Gs2Showcase:DisplayItem.Buy` also take a required `storeProductId` string, which `parameters` does not list, when a master data resource of the packages that make up the type has `Gs2Money2:VerifyReceiptByUserId` (a paid product) among its actions, written directly, in a static binding, or produced by an action transform it uses. `parameters` is absent when the action does not resolve (an action the catalog lacks, or a target resource that does not mount the type) or code generation blocks it, for the delegated actions of inline schemas (`inlineSchemas.<list>.delegatedActions`), and from older surfaces: then the surface does not say what the method takes. |
 | `types.<Type>.singleEntry` | `true` when the type has one row (see [Keys and identity](#keys-and-identity)). |
 | `types.<Type>.singleEntryRowId` | The id of that one row, for a single-entry type: the name of the type's first declaration in lower case, also when an overlay renames the type. It is the id of a row you author of the type and the `rowId` to pass to `UiSource.rowProp`. Absent for other types, and from older surfaces. |
 | `types.<Type>.compositeKey` | The names of the composite key's members in ascending order of their property ids: join the members' values with `.` in this order to make a row id (see [Keys and identity](#keys-and-identity)). An overlay that renames a member lists it under its new name. Absent for a type without a composite key, and from older surfaces (write the surface again with `dsl surfaces`). |
@@ -1819,12 +1987,12 @@ Rules:
 ```
 
 `dsl build` evaluates the entry, checks the package, and on success saves it into the project as the package whose id
-`definePackage({ id })` declares, beside the project's other packages: the first build adds it (`added <id> in
-<project>`), and later builds replace it (`replaced <id> in <project>`). It changes no other package. `local-project`,
-the package a new project starts with, is replaced only by a DSL that declares that id. Deploy and code generation cover
-every package of the project, and a dependency several packages declare is in the project once. The build writes the
-ledger (when it changes), then the project, then `dependency-surface.json` beside the ledger. When a check fails it
-writes nothing.
+`definePackage({ id })` declares, beside the project's other packages: when the project already has a local package with
+that id it replaces it (`replaced <id> in <project>`), and otherwise adds it (`added <id> in <project>`). It changes no
+other package, and refuses a build that would share read-only dependencies with another empty local package (such as a
+leftover `local-project`). Deploy and code generation cover every package of the project, and a dependency several
+packages declare is in the project once. The build writes the ledger (when it changes), then the project, then
+`dependency-surface.json` beside the ledger. When a check fails it writes nothing.
 
 | Failure | Cause | Fix |
 | --- | --- | --- |
@@ -1834,6 +2002,7 @@ writes nothing.
 | `CLI_DSL_PACKAGE_ID_TAKEN` | The package id is a dependency installed in the project. | Use another id. |
 | `CLI_DSL_DEPENDENCY_NOT_INSTALLED` | A declared dependency is not in the project. | For a package authored in the project, build it with `dsl build` first; for another package, add it in GS2 Studio. |
 | `CLI_DSL_DEPENDENCY_SPEC_MISMATCH` | The spec of an installed package names another source than the one the project installed it from, such as `*`. | Declare it with the spec the message prints. |
+| `CLI_DSL_REDUNDANT_EMPTY_PACKAGE` | Another empty local package in the project (such as a leftover `local-project`) shares read-only dependencies with the package being built, which would make save-destination selection ambiguous in the editor. | Change `id` in `definePackage(...)` to take over that empty package, or rename that empty package to this id in GS2 Studio (or create the project with `project create --package-id <id>`). |
 | `CLI_DSL_LEDGER_MISSING` | No ledger, and no `--write-ledger`. | Run with `--write-ledger` the first time. |
 | `CLI_DSL_LEDGER_MISMATCH` | Missing tokens (listed with candidate ids), tokens that are no longer current, likely renames (a token not current paired with a missing one), or a retired token that reappeared. | A rename (the line says `looks like a rename`, or you renamed it): move the old token's id to the new token, as [The id ledger](#the-id-ledger) says. A removal: move the token and its id to `retired`. Then, only for tokens of things you added, rerun with `--write-ledger`. A reappeared token: add the override the message shows. |
 | `CLI_DSL_LEDGER_INVALID` | The ledger is not canonical JSON of the shape above. | Repair the file as the message says. |
@@ -1927,6 +2096,7 @@ as a sentence that names the transforms and says how to combine them.
 | `InlineElementDef`, `InlineElementReference` | What `defineInlineElement` and `inlineElementOf` return. |
 | `MasterDataResourceDef`, `UserDataResourceDef` | What `defineMasterDataResource` and `defineUserDataResource` return. |
 | `ActionTransformDef`, `ActionTransformSpec` | What `defineActionTransform` takes and returns. |
+| `ActionTransformOutputSpec`, `ActionTransformDirectOutputSpec`, `ActionTransformDelegationOutputSpec`, `ActionTransformConditionSpec`, `DelegationArgSpec` | An entry of a transform's `outputs`, each of its two kinds, an entry of an output's `conditions`, and a value of a delegation output's `arguments`. Annotate outputs built outside `defineActionTransform`, such as with `flatMap`, with them: there an object literal's `kind` widens to `string`, which `outputs` refuses. |
 | `DelegatedActionDef`, `UiComponentDef` | Delegated action and UI component definitions. |
 | `AuthoredInstanceSpec`, `OverlayInstanceSpec`, `InstanceValues` | Instance definitions and value records. |
 | `DependencySurface`, `DependencyDomainTypeRef`, `TransformCall` | Dependency surface types and handles. |

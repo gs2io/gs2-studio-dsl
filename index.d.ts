@@ -5620,19 +5620,19 @@ export declare const Cond: {
 	readonly gte: (propertyName: string, value: number) => RequirementCondition;
 	readonly lte: (propertyName: string, value: number) => RequirementCondition;
 };
-interface ActionTransformConditionSpec {
+export interface ActionTransformConditionSpec {
 	readonly sourceParameter: string;
 	readonly operator: ComparisonOperatorSnapshotDto;
 	readonly value: JsonValue;
 }
-type DelegationArgSpec = {
+export type DelegationArgSpec = {
 	readonly kind: "parameter";
 	readonly sourceParameter: string;
 } | {
 	readonly kind: "static";
 	readonly value: JsonValue;
 };
-interface ActionTransformDirectOutputSpec {
+export interface ActionTransformDirectOutputSpec {
 	readonly kind: "direct";
 	readonly actionName: string;
 	readonly resource?: AnyResourceRef | ExternalResourceRefSpec;
@@ -5643,13 +5643,13 @@ type DelegationTargetSpec = ActionTransformDef | (() => ActionTransformDef) | {
 	readonly transformPackageId: string;
 	readonly transformId: string;
 };
-interface ActionTransformDelegationOutputSpec {
+export interface ActionTransformDelegationOutputSpec {
 	readonly kind: "delegation";
 	readonly target: DelegationTargetSpec;
 	readonly conditions?: readonly ActionTransformConditionSpec[];
 	readonly arguments?: Readonly<Record<string, DelegationArgSpec>>;
 }
-type ActionTransformOutputSpec = ActionTransformDirectOutputSpec | ActionTransformDelegationOutputSpec;
+export type ActionTransformOutputSpec = ActionTransformDirectOutputSpec | ActionTransformDelegationOutputSpec;
 interface ActionTransformParameterSpec {
 	readonly type: PropertySpec;
 	readonly description?: string;
@@ -5993,6 +5993,7 @@ type OverlayCompositeKeySpec<TName extends string = string> = {
 	readonly kind: "override";
 	readonly members: readonly TName[];
 };
+type OverlayActionPropertyTransformsSpec<TName extends string = string> = readonly OverlayActionPropertyTransformDef<TName>[] | ((prop: (propertyName: TName) => DomainPropertyArgumentSourceDef<TName>) => readonly OverlayActionPropertyTransformDef<TName>[]);
 interface OverlayDomainTypeSpec<TProps extends Record<string, PropertySpec> = Record<string, PropertySpec>, TName extends string = string> {
 	readonly properties?: TProps;
 	readonly sort?: SortSpec<TName>;
@@ -6003,7 +6004,7 @@ interface OverlayDomainTypeSpec<TProps extends Record<string, PropertySpec> = Re
 	 * stale name fails on its own literal, where one inside `dep.transformCall(...)` arguments otherwise fails on the entry.
 	 * Other mistakes in the function's entries fail on this field, since the field is optional.
 	 */
-	readonly actionPropertyTransforms?: readonly OverlayActionPropertyTransformDef<TName>[] | ((prop: (propertyName: TName) => DomainPropertyArgumentSourceDef<TName>) => readonly OverlayActionPropertyTransformDef<TName>[]);
+	readonly actionPropertyTransforms?: OverlayActionPropertyTransformsSpec<TName>;
 	readonly localizedDisplay?: LocalizedDisplaySnapshotDto;
 	/** Labels the overlay's added properties and its id; inherited ones keep the labels their source gives. */
 	readonly localizedProperties?: Partial<Record<KnownNames<NoInfer<TProps>> | "id", LocalizedDisplaySnapshotDto>>;

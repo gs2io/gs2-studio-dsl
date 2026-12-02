@@ -37,10 +37,12 @@ else (see [Modules and imports](REFERENCE.md#modules-and-imports)).
 
 `<GS2 Studio>` is the GS2 Studio executable (the README gives its path per platform).
 
-To start a new `<dsl>`, run `"<GS2 Studio>" dsl init --dir <project> --out <dsl> --package-id <id>`, then
-`npm install` in `<dsl>` (without `--package-id`, the package id is the name of `<dsl>`). It writes `package.json`,
-`tsconfig.json`, a starter `index.ts`, `surfaces/`, these documents under `docs/`, and an `AGENTS.md` that lists the
-commands below with the executable's path; the first build writes the ledger. It refuses when one of its files exists.
+To start a new `<dsl>`, run `"<GS2 Studio>" dsl init --dir <project> --out <dsl>`, then `npm install` in `<dsl>`.
+Without `--package-id`, `dsl init` takes over the project's sole empty local package (copying any dependencies already
+added to it into the starter `index.ts`), or falls back to the name of `<dsl>`. Pass `--package-id <id>` to name a
+specific package. It writes `package.json`, `tsconfig.json`, a starter `index.ts`, `surfaces/`, these documents under
+`docs/`, and an `AGENTS.md` that lists the commands below with the executable's path; the first build writes the
+ledger. It refuses when one of its files exists or when the target package already holds definitions or data.
 
 1. Put every dependency in the project first: add it with `"<GS2 Studio>" package add --dir <project> ...`
    (`"<GS2 Studio>" package search` finds it and prints the arguments), or, for a package you author too, build it into
@@ -54,8 +56,10 @@ commands below with the executable's path; the first build writes the ledger. It
 4. Type-check: `npx tsc --noEmit -p <dsl>`. Fix every error before building.
 5. First build of a new package:
    `"<GS2 Studio>" dsl build --dir <project> --entry <dsl>/index.ts --write-ledger`
-   It adds the package with the id `definePackage({ id })` declares beside the project's other packages, which stay as
-   they are; later builds replace that package. Only a DSL that declares the id `local-project` replaces `local-project`.
+   It replaces the project's package with the id `definePackage({ id })` declares (or adds it beside the project's
+   other packages when no package with that id exists), leaving other packages unchanged. Building a package that
+   shares read-only dependencies with an empty local package (such as a leftover `local-project`) is refused so the
+   project does not end up with duplicate editable packages.
 6. Later builds: the same command without `--write-ledger`. Add `--write-ledger` only when the build reports missing
    ledger tokens for things you added (a type, property, row or transform, or the first UI component, delegated action,
    `UiCond.rowElement` or `UiSource.rowProp` on a dependency's type you declare no overlay of, which adds that type's
@@ -119,6 +123,21 @@ MUST:
 - A UI component, a delegated action, a `UiCond.rowElement` or a `UiSource.rowProp` on a dependency's type uses your overlay of that type when
   you declare one, and otherwise one overlay they all share. They never fail with `duplicateOverlaySource`, which is two
   `defineOverlayDomainType` of the same type. When you declare an overlay, give `defineUiComponent` its handle.
+- When several surfaces list the same type (the same `canonicalPackageId` and `canonicalTypeId`, such as a character
+  package's `Character` and a grade package's overlay of it), your package still has one overlay of it. Make it with
+  `overlay(...)` of the surface whose names you need: each surface publishes the type with its own package's names and
+  the inherited ones, so only the grade package's surface lists `grade`. Code generation writes one file per class name
+  on the type. A class name the surface you overlay from already lists replaces that item (`dsl build` warns); a class
+  name only another package's overlay of the type uses, with different content, makes `project check` and
+  `codegen unity` fail because both packages write the same file; `dsl build` warns about it too when your package
+  depends on that package. Read `types.<Type>.uiComponents` in each of those
+  surfaces before naming an item. See [Which surface to overlay from](REFERENCE.md#which-surface-to-overlay-from).
+- A button binds only scalar parameters. To pass a value of the row to a rate model mounted on a dependency's type
+  (`Gs2Exchange:RateModel.Exchange`), such as the `propertyId` of a character a player owns, write `#{<key>}` where its
+  action needs the value and give the package-form delegated action a `config` override: `{ parameterName: "config",
+  source: { kind: "listEntries", entries: [{ kind: "fields", fields: [{ name: "key", source: { kind: "static", value:
+  "<key>" } }, { name: "value", source: { kind: "domainProperty", propertyName: "<property>" } }] }] } }`. See
+  [Passing a row's values to a dependency's rate model](REFERENCE.md#passing-a-rows-values-to-a-dependencys-rate-model).
 - Write the screens' fixed text in the DSL while you write their UI: headings, button captions and words around values
   that the game shows in the player's language are `UiItem.templateLabel`s you add (no placeholders and `{}` sources
   for fixed text, [Localized templates](REFERENCE.md#localized-templates)), and a dependency ships them only where its
@@ -268,7 +287,7 @@ Names and ids:
 | Actions of an action entry | `ActionProgram.transform(transform, [Arg...])`; a dependency's: `dep.transformProgram(name, { count: { kind: "domainProperty", source: Source.parent(Source.direct(T, "count")) } })` | [Action programs and arguments](REFERENCE.md#action-programs-and-arguments) |
 | Add a dependency's transform to an inherited action property | `actionPropertyTransforms: prop => [{ targetProperty, mode: "append", ...dep.transformCall(name, { count: prop("price") }) }]`. One transform per property per overlay, whatever the mode: to add several actions, attach one transform of this package whose delegation outputs call them | [Overlay types](REFERENCE.md#overlay-types) |
 | A row of another package's type (a `ref<pkg:Type>` value) | Declare that package too, `instance(other.type("<Type>"), id, values)`, pass the row id | [A row of another package's type](REFERENCE.md#a-row-of-another-packages-type) |
-| Produce GS2 actions from parameters | `defineActionTransform(name, { category, parameters, outputs })` + `OutputMap.*` | [Action transforms](REFERENCE.md#action-transforms) |
+| Produce GS2 actions from parameters | `defineActionTransform(name, { category, parameters, outputs })` + `OutputMap.*`; outputs built with `flatMap` or in a helper are typed `ActionTransformOutputSpec[]` | [Action transforms](REFERENCE.md#action-transforms) |
 | A method that runs a GS2 action | `delegatedActions: { Method: { targetActionKey, targetResource } }` on the type, or `definePackage({ delegatedActions: [{ target, methodName, action: { targetActionKey, targetResource } }] })` | [Delegated actions](REFERENCE.md#delegated-actions) |
 | Generated UI | `defineUiComponent(T, { items: [UiItem.label(...), UiItem.buttonAction(...)] })`, `UiSource.*`, `UiCond.*` | [UI components](REFERENCE.md#ui-components) |
 | Enable a button by another type's row (the coins a player owns) | `UiItem.interactable("AffordableInteractable", UiCond.gte(UiSource.rowProp(inventory.type("Item"), "coin", "count"), UiSource.prop("price")))` | [Another type's row](REFERENCE.md#another-types-row) |
