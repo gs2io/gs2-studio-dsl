@@ -9,11 +9,11 @@ type-check; use these declarations in your editor and with `tsc --noEmit`.
 - For LLM coding agents: [LLM.md](LLM.md)
 
 ```sh
-npm install --save-dev gs2-studio-dsl@2026.12.5
+npm install --save-dev gs2-studio-dsl@2026.12.6
 ```
 
 The version is the GS2 Studio version whose DSL these declarations describe: a DSL written
-against gs2-studio-dsl 2026.12.5 builds with GS2 Studio 2026.12.5 and later. Install the version that
+against gs2-studio-dsl 2026.12.6 builds with GS2 Studio 2026.12.6 and later. Install the version that
 matches the oldest GS2 Studio you build with.
 
 ```ts

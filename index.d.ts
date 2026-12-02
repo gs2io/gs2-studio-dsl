@@ -1726,6 +1726,7 @@ interface GradeGradeModelSchema {
 	readonly metadata?: string;
 	readonly defaultGrades?: readonly GradeDefaultGradeModelSchema[];
 	readonly experienceModelId: string;
+	readonly acquireExperienceSuffix?: string;
 	readonly gradeEntries: readonly GradeGradeEntryModelSchema[];
 	readonly acquireActionRates?: readonly GradeAcquireActionRateSchema[];
 }

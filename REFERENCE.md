@@ -377,6 +377,12 @@ Choose the hint by what reads the value. This holds for a property an overlay ad
 A property without a hint is still a member of the generated model, but nothing fills it on the client: a UI item that
 shows it shows the member's default (empty or `0`).
 
+A value that deploy sends to GS2 and the client also shows (`.assetDelivery()`), such as a cost, changes on the two
+sides at different times. The client shows the value code generation wrote into its build; GS2 applies the deployed
+value, after up to 5 minutes of its master data cache (LLM.md "9. Changes after a deploy"). Until both are updated, the
+game shows one value and GS2 applies the other, and a build made before the change keeps showing the old value. Change
+such a value with a deploy and a client update together.
+
 Binding hints the build accepts for each shape:
 
 | Property | Accepted hints |
@@ -385,9 +391,15 @@ Binding hints the build accepts for each shape:
 | `PT.inline(T)` | any but `masterData` |
 | `PT.listOf(PT.inline(T))` | `userData`, `none` |
 | `PT.listOf(PT.inlineElement(schema))` | `masterData` only |
+| `PT.listOf(T)` of any other element (a scalar, `PT.ref(target)`, an action) | any but `assetDelivery` |
+| `PT.verifyAction()`, `PT.consumeAction()`, `PT.acquireAction()` | any but `assetDelivery` |
 | a member of `compositeKey` | `masterData`, `assetDelivery` |
 | an `elementKey` member of an inline element | `masterData` only |
 | any other property of an inline element | `masterData`, `assetDelivery` |
+
+The value of a list or of an action cannot be written into an asset, so the type definition refuses `.assetDelivery()`
+on one. To show a list in the client, split it into one property per element, or make it a list of inline elements
+(`PT.listOf(PT.inlineElement(schema))`), whose element properties take `assetDelivery`.
 
 ### Localized text
 
@@ -1360,7 +1372,7 @@ row again when it is shown. `interactable` changes only `interactable`, so it ca
 | `UiItem.templateLabel(className, template, sources, options?)` | `template` with `{key}` placeholders, or text per locale such as `{ ja: "残り {count} 個", en: "{count} left" }` ([Localized templates](#localized-templates)); `sources` maps each key to a source. Every placeholder needs exactly one source and every source a placeholder. `options.fallbackText`: the text sent while no row is loaded. | Sends `template` with each `{key}` replaced by its value through `OnUpdate` (`UnityEvent<string>`). A `PT.localizedString` source is replaced by the translation for the player's locale, and the text is sent again when the locale changes ([Localized text](#localized-text)). A template per locale is the one for the player's locale; without placeholders it is fixed text, such as a heading or a button caption, sent without waiting for a row. |
 | `UiItem.image(className, source, imageMode, options?)` | `imageMode`: `"spriteResourcePath"`, `"addressableKey"`, `"url"` or `"assetReference"`. `options.fallback`: the reference used while the property has no value. | Calls `partial void ApplyImage(Image target, string reference)`, which the game implements in its own part of the class to load the image; `ImageMode` names the mode. The generated code loads nothing. |
 | `UiItem.gauge(className, current, max, options?)` | Numeric sources. `options.min` accepts the same sources as `max` and defaults to 0; `options.clamp` (default `true`) keeps the fill between 0 and 1. | Sets `fillAmount` of its target `Image` to `(current - min) / (max - min)`, or 0 when that range is not positive, and warns once when that `Image` is not of Image Type Filled or has no sprite, which show no fill. A non-numeric source leaves the item out with a warning. |
-| `UiItem.buttonAction(className, methodName, args?, options?)` | `methodName`: a delegated action of the target. `args` binds by name the parameters the action's generated method takes from its caller (for a dependency's action, its surface's `parameters`; see [Dependencies](#dependencies)); the sources are read when the button is clicked. | Calls the method for the row when its `Button` is clicked and ignores clicks while a call runs; then raises `OnCompleted`, or `OnFailed` on a GS2 error. It never disables the button: add an `interactable` item for that. When the action grants or spends through GS2 (an exchange, a purchase, a quest, a mission or login reward, and the like) and its result is not known, such as after a lost connection, the button keeps the action: the next click, or the retry `OnFailed` passes, sends it again with the values of the first click and the same duplication key, so GS2 carries it out once. `HasPendingRetry` and `OnPendingChanged` (`UnityEvent<bool>`) tell the game while it keeps one ([When an action fails](#when-an-action-fails)). Code generation then raises the Unity project's `io.gs2.bind` to the release that takes the key. |
+| `UiItem.buttonAction(className, methodName, args?, options?)` | `methodName`: a delegated action of the target. `args` binds by name the parameters the action's generated method takes from its caller (for a dependency's action, its surface's `parameters`; see [Dependencies](#dependencies)); the sources are read when the button is clicked. | Calls the method for the row when its `Button` is clicked and ignores clicks while a call runs; then raises `OnCompleted`, or `OnFailed` on a GS2 error. It never disables the button: add an `interactable` item for that. When the action grants or spends through GS2 (an exchange, a purchase, a quest, a mission or login reward, and the like) and its result is not known, such as after a lost connection, the button keeps the action: the next click, or the retry `OnFailed` passes, sends it again with the values of the first click and the same duplication key, so GS2 carries it out once. `HasPendingRetry` and `OnPendingChanged` (`UnityEvent<bool>`) tell the game while it keeps one ([When an action fails](#when-an-action-fails)). Code generation then raises the Unity project's `io.gs2.bind` to the release that takes the key. After `OnFailed` it also sends the failure to the static event `Gs2StudioActionFailures.Failed`, where the scene receives the failures of buttons inside prefabs. |
 | `UiItem.activeToggle(className, condition, options?)` | A `UiCond` condition. | Activates the GameObjects in `_activeWhenTrue` and deactivates those in `_activeWhenFalse` while the condition holds, and the reverse while it does not. List siblings or children, never the component's own GameObject or an ancestor of it (see above). |
 | `UiItem.interactable(className, condition, options?)` | A `UiCond` condition. | Sets `interactable` of the `Selectable`s (such as a `Button`) in `_interactableWhenTrue` to the condition and of those in `_interactableWhenFalse` to its negation. |
 
@@ -1560,8 +1572,12 @@ The game signs in to GS2 with the ApplicationAccess client of the project's `Def
 
 #### When an action fails
 
-A generated button's `OnFailed` receives a `Gs2Exception` and a retry. Tell the failures apart by the exception's
-`RecommendRetry`, not by its message or error code:
+A generated button's `OnFailed` receives a `Gs2Exception` and a retry. After `OnFailed`, every generated button also
+sends the button, the same exception and the same retry to the static event `Gs2StudioActionFailures.Failed`
+(`Generated/Runtime/Gs2StudioActionFailures.cs`). A button inside a prefab, such as a list item, cannot point
+`OnFailed` at the scene, so a script in the scene receives its failures there: it subscribes in its `OnEnable` and
+unsubscribes in its `OnDisable`. A failure handled in both places shows twice. Tell the failures apart by the
+exception's `RecommendRetry`, not by its message or error code:
 
 - `RecommendRetry` true (no connection, a time-out, a server error, `ConflictException`, `QuotaLimitExceededException`):
   the result is not known. Say that the operation did not finish and let the player try again. A generated button
