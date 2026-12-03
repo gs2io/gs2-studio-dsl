@@ -667,7 +667,7 @@ Inherited properties are addressed by the names the dependency publishes, for ex
 | `localizedProperties?` | Display metadata for added properties and `id`. An inherited property keeps its source's; a key naming one fails. |
 | `sort?` | `{ key: propertyName \| null, direction?: "asc" \| "desc" }`. Without it, the overlay keeps the dependency's order, as does the overlay that `defineUiComponent`, `delegatedActions`, `UiCond.rowElement` and `UiSource.rowProp` create for a dependency type (`types.<Type>.sort` of the surface). It replaces that order; `{ key: null }` with `"asc"` is the same as no `sort`. |
 | `compositeKey?` | `{ kind: "inherit" }`, `{ kind: "suppress" }`, or `{ kind: "override", members: [...names] }`. |
-| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets each package that overlays the type add its own transform to the same action. One overlay attaches one transform per property in either mode (a second fails with `duplicateActionPropertyTransformTarget`): to add several actions, define one transform in this package whose delegation outputs call each of them ([Action transforms](#action-transforms)) and attach that one. `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
+| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets each package that overlays the type add its own transform to the same action. One overlay attaches one transform per property in either mode (a second fails with `duplicateActionPropertyTransformTarget`): to add several actions, define one transform in this package whose delegation outputs call each of them ([Bundling several actions](#bundling-several-actions)) and attach that one. `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
 | `delegatedActions?` | `{ [methodName]: DelegatedActionDef }`, as [delegated actions](#delegated-actions). |
 | `renamedInheritedProperties?` | `Record<string, string>`; not covered by this reference. |
 
@@ -683,6 +683,8 @@ gets the transform, the gift shop's own rows included; `overlayInstance` gives t
 
 ```ts
 import {
+  type ActionTransformOutputSpec,
+  defineActionTransform,
   defineOverlayDomainType,
   definePackage,
   defineUiComponent,
@@ -727,6 +729,49 @@ const GiftBox = defineOverlayDomainType("GiftBox", giftShop.overlay("GiftBox"), 
   localizedProperties: { price: text("Price", "How many coins opening the box costs.") },
 });
 
+// A bonus that grants several rewards at once: one transform, so that one action property can take it. Each reward is a
+// delegation output that calls inventory's AcquireItem; an output whose conditions do not all hold is left out, so a
+// bonus with no coins or no item grants only the rest. The outputs are built outside defineActionTransform, so they need the
+// ActionTransformOutputSpec[] annotation.
+const acquireItem = {
+  transformPackageId: inventory.packageId,
+  transformId: inventory.transformId("AcquireItem"),
+};
+
+const bonusOutputs: ActionTransformOutputSpec[] = [
+  {
+    kind: "delegation",
+    target: acquireItem,
+    conditions: [{ sourceParameter: "coins", operator: "gt", value: 0 }],
+    arguments: {
+      itemName: { kind: "static", value: "coin" },
+      count: { kind: "parameter", sourceParameter: "coins" },
+    },
+  },
+  {
+    kind: "delegation",
+    target: acquireItem,
+    conditions: [
+      { sourceParameter: "item", operator: "neq", value: "" },
+      { sourceParameter: "itemCount", operator: "gt", value: 0 },
+    ],
+    arguments: {
+      itemName: { kind: "parameter", sourceParameter: "item" },
+      count: { kind: "parameter", sourceParameter: "itemCount" },
+    },
+  },
+];
+
+const GrantBonus = defineActionTransform("GrantBonus", {
+  category: "acquire",
+  parameters: {
+    coins: { type: PT.int32() },
+    item: { type: PT.ref(inventory.type("Item")), required: false },
+    itemCount: { type: PT.int32(), required: false },
+  },
+  outputs: bonusOutputs,
+});
+
 export const exampleGiftSale = definePackage({
   id: "example-gift-sale",
   version: "0.0.1",
@@ -736,6 +781,7 @@ export const exampleGiftSale = definePackage({
     [inventory.packageId]: "*",
   },
   domainTypes: [GiftBox],
+  actionTransforms: [GrantBonus],
   instances: [
     instance(inventory.type("Item"), "coin", {}),
     instance(GiftBox, "premium", { item: "elixir", count: 10, price: 5 }),
@@ -1130,6 +1176,59 @@ A delegation output's `target` is the transform it calls: a local `ActionTransfo
 `{ kind: "parameter", sourceParameter }` (a parameter of this transform) or `{ kind: "static", value }`.
 
 A local resource referred to by an output must be part of the package (`unresolvedResourceRef` / `invalidResourceRef`).
+
+### Bundling several actions
+
+An overlay attaches one transform to an action property (`actionPropertyTransforms` in [Overlay types](#overlay-types)),
+so actions that go together, such as the rewards of one bonus, go in one transform whose delegation outputs call the
+transform of each action. A condition on each output leaves out the actions a row does not use: `gt 0` for a count and
+`neq ""` for an optional row id. `example-gift-sale`'s `GrantBonus` grants coins and an item through
+`example-inventory`'s `AcquireItem`; called with `coins` 0 and no `item`, it produces no action:
+
+```ts
+// A bonus that grants several rewards at once: one transform, so that one action property can take it. Each reward is a
+// delegation output that calls inventory's AcquireItem; an output whose conditions do not all hold is left out, so a
+// bonus with no coins or no item grants only the rest. The outputs are built outside defineActionTransform, so they need the
+// ActionTransformOutputSpec[] annotation.
+const acquireItem = {
+  transformPackageId: inventory.packageId,
+  transformId: inventory.transformId("AcquireItem"),
+};
+
+const bonusOutputs: ActionTransformOutputSpec[] = [
+  {
+    kind: "delegation",
+    target: acquireItem,
+    conditions: [{ sourceParameter: "coins", operator: "gt", value: 0 }],
+    arguments: {
+      itemName: { kind: "static", value: "coin" },
+      count: { kind: "parameter", sourceParameter: "coins" },
+    },
+  },
+  {
+    kind: "delegation",
+    target: acquireItem,
+    conditions: [
+      { sourceParameter: "item", operator: "neq", value: "" },
+      { sourceParameter: "itemCount", operator: "gt", value: 0 },
+    ],
+    arguments: {
+      itemName: { kind: "parameter", sourceParameter: "item" },
+      count: { kind: "parameter", sourceParameter: "itemCount" },
+    },
+  },
+];
+
+const GrantBonus = defineActionTransform("GrantBonus", {
+  category: "acquire",
+  parameters: {
+    coins: { type: PT.int32() },
+    item: { type: PT.ref(inventory.type("Item")), required: false },
+    itemCount: { type: PT.int32(), required: false },
+  },
+  outputs: bonusOutputs,
+});
+```
 
 ## Delegated actions
 

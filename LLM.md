@@ -72,8 +72,10 @@ ledger. It refuses when one of its files exists or when the target package alrea
    (see [Building with dsl build](REFERENCE.md#building-with-dsl-build)): run
    `"<GS2 Studio>" project check --dir <project>`, which checks Unity code generation too, and fix what it reports.
    The build's last line counts the errors and warnings, such as
-   `project check (without Unity code generation): 0 error(s), 2 warning(s)`, and is
-   `project check (without Unity code generation): no errors or warnings` when there is none.
+   `project check (without Unity code generation): 0 error(s), 2 warning(s)`, and
+   starts with `project check (without Unity code generation): no errors or warnings` when there is none. An `[info]`
+   line that names a dependency's types with no rows yet asks for their rows when the game uses those types: their
+   package's usage notes say which rows the game writes, and without them deploy sends those GS2 resources empty.
 8. Keep `id-ledger.json` and `dependency-surface.json` with `index.ts`; under version control, commit them together.
    Whether to use version control is the user's choice: do not create a repository unless the user asks.
 
@@ -285,7 +287,7 @@ Names and ids:
 | Map GS2 user data to properties | `defineUserDataResource({ model: GS2.svc.Model, linkedMaster?, mount?, bindings: {...}, children? })` | [User data resources](REFERENCE.md#user-data-resources) |
 | Field values | `Bind.*`, `Source.direct(T, "prop")`, `Source.parent(...)`, `transactionSettingV2()` | [Bindings](REFERENCE.md#bindings) |
 | Actions of an action entry | `ActionProgram.transform(transform, [Arg...])`; a dependency's: `dep.transformProgram(name, { count: { kind: "domainProperty", source: Source.parent(Source.direct(T, "count")) } })` | [Action programs and arguments](REFERENCE.md#action-programs-and-arguments) |
-| Add a dependency's transform to an inherited action property | `actionPropertyTransforms: prop => [{ targetProperty, mode: "append", ...dep.transformCall(name, { count: prop("price") }) }]`. One transform per property per overlay, whatever the mode: to add several actions, attach one transform of this package whose delegation outputs call them | [Overlay types](REFERENCE.md#overlay-types) |
+| Add a dependency's transform to an inherited action property | `actionPropertyTransforms: prop => [{ targetProperty, mode: "append", ...dep.transformCall(name, { count: prop("price") }) }]`. One transform per property per overlay, whatever the mode: to add several actions, attach one transform of this package whose delegation outputs call them | [Overlay types](REFERENCE.md#overlay-types), [Bundling several actions](REFERENCE.md#bundling-several-actions) |
 | A row of another package's type (a `ref<pkg:Type>` value) | Declare that package too, `instance(other.type("<Type>"), id, values)`, pass the row id | [A row of another package's type](REFERENCE.md#a-row-of-another-packages-type) |
 | Produce GS2 actions from parameters | `defineActionTransform(name, { category, parameters, outputs })` + `OutputMap.*`; outputs built with `flatMap` or in a helper are typed `ActionTransformOutputSpec[]` | [Action transforms](REFERENCE.md#action-transforms) |
 | A method that runs a GS2 action | `delegatedActions: { Method: { targetActionKey, targetResource } }` on the type, or `definePackage({ delegatedActions: [{ target, methodName, action: { targetActionKey, targetResource } }] })` | [Delegated actions](REFERENCE.md#delegated-actions) |

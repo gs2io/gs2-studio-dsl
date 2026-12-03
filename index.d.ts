@@ -1,3 +1,100 @@
+type BindingSourceScopeSpec = {
+	readonly kind: "parent";
+} | {
+	readonly kind: "dependencyResource";
+	readonly sourcePackageId: string;
+	readonly resourceKind: "masterData" | "userData";
+	readonly resourceId: string;
+};
+interface BindingSourceDirectTerminal {
+	readonly kind: "direct";
+	readonly target: MountTarget;
+	readonly propertyName: string;
+}
+interface BindingSourceIdRefHop {
+	readonly refPropertyName: string;
+	readonly target: LazyDomainTypeTarget;
+}
+interface BindingSourceIdRefTerminal {
+	readonly kind: "idRef";
+	readonly origin: LazyDomainTypeTarget;
+	readonly refChain: readonly [
+		BindingSourceIdRefHop,
+		...BindingSourceIdRefHop[]
+	];
+	readonly propertyName: string;
+}
+interface BindingSourceSpec {
+	readonly scopes: readonly BindingSourceScopeSpec[];
+	readonly terminal: BindingSourceDirectTerminal | BindingSourceIdRefTerminal;
+}
+export type StaticBindingDirective<T = unknown> = {
+	readonly __brand: "BindingDirective";
+	readonly kind: "static";
+	readonly value: T;
+};
+type RuntimeBindingDirective = {
+	readonly __brand: "BindingDirective";
+} & ({
+	readonly kind: "domainProperty";
+	readonly source: BindingSourceSpec;
+} | {
+	readonly kind: "domainPropertyKey";
+	readonly source: BindingSourceSpec;
+	readonly suffix: string;
+} | {
+	readonly kind: "skip";
+} | {
+	readonly kind: "null";
+} | {
+	readonly kind: "expression";
+	readonly expression: string;
+} | {
+	readonly kind: "resourceKey";
+} | {
+	readonly kind: "placeholder";
+	readonly value: string;
+} | {
+	readonly kind: "domainProperties";
+	readonly sources: readonly BindingSourceSpec[];
+});
+type StaticBindingValueInner<T> = T extends readonly (infer Item)[] ? readonly StaticBindingValue<Item>[] | null : T extends object ? {
+	readonly [K in keyof T]: StaticBindingValue<T[K]>;
+} | null : T | null;
+type StaticBindingValue<T> = StaticBindingValueInner<Exclude<T, undefined>>;
+type BindingDirective<T = unknown> = StaticBindingDirective<StaticBindingValue<T>> | RuntimeBindingDirective;
+type BindingRecord<S> = {
+	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? BindingDirective<S[K]> : NonNullable<S[K]> extends object ? BindingDirective<S[K]> | BindingRecord<NonNullable<S[K]>> : BindingDirective<S[K]>;
+};
+type UntypedBindingRecord = {
+	readonly [parameterName: string]: BindingDirective | UntypedBindingRecord | undefined;
+};
+type ArrayPropertyNameOf<S> = keyof {
+	[K in keyof S & string as NonNullable<S[K]> extends readonly unknown[] ? K : never]: 0;
+} & string;
+interface SourceHelper {
+	direct<TTarget extends MountTarget>(target: TTarget, propertyName: PropertyNameOf<TTarget> | PropertyIdText): BindingSourceSpec;
+	idRef(origin: LazyDomainTypeTarget, refChain: readonly [
+		BindingSourceIdRefHop,
+		...BindingSourceIdRefHop[]
+	], propertyName: string): BindingSourceSpec;
+	parent(innerSource: BindingSourceSpec): BindingSourceSpec;
+	dependencyResource(sourcePackageId: string, resourceKind: "masterData" | "userData", resourceId: string, innerSource: BindingSourceSpec): BindingSourceSpec;
+}
+export declare const Source: SourceHelper;
+type WidenLiteral<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T;
+export declare const Bind: {
+	readonly static: <T>(value: T) => StaticBindingDirective<WidenLiteral<T>>;
+	readonly domainProperty: (source: BindingSourceSpec) => RuntimeBindingDirective;
+	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
+	readonly skip: () => RuntimeBindingDirective;
+	readonly null: () => RuntimeBindingDirective;
+	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Readonly<Record<TName, RuntimeBindingDirective>>>;
+	readonly expression: (expression: string) => RuntimeBindingDirective;
+	readonly resourceKey: () => RuntimeBindingDirective;
+	readonly placeholder: (value: string) => RuntimeBindingDirective;
+	readonly domainProperties: (sources: readonly BindingSourceSpec[]) => RuntimeBindingDirective;
+};
 interface AccountNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
@@ -2726,6 +2823,8 @@ interface LoginRewardReceiveStatusSchema {
 	readonly userId: string;
 	readonly receivedSteps?: readonly boolean[];
 	readonly lastReceivedAt?: string;
+	readonly receivable?: boolean;
+	readonly nextReceivableAt?: string;
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
 	readonly revision?: number;
@@ -5254,103 +5353,6 @@ export interface UserDataResourceDef {
 	readonly spec: UserDataResourceDefSpec;
 }
 export declare function defineUserDataResource<S extends Gs2ServiceName, M extends ModelNameOf<S>>(spec: UserDataResourceSpec<S, M>): UserDataResourceDef;
-type BindingSourceScopeSpec = {
-	readonly kind: "parent";
-} | {
-	readonly kind: "dependencyResource";
-	readonly sourcePackageId: string;
-	readonly resourceKind: "masterData" | "userData";
-	readonly resourceId: string;
-};
-interface BindingSourceDirectTerminal {
-	readonly kind: "direct";
-	readonly target: MountTarget;
-	readonly propertyName: string;
-}
-interface BindingSourceIdRefHop {
-	readonly refPropertyName: string;
-	readonly target: LazyDomainTypeTarget;
-}
-interface BindingSourceIdRefTerminal {
-	readonly kind: "idRef";
-	readonly origin: LazyDomainTypeTarget;
-	readonly refChain: readonly [
-		BindingSourceIdRefHop,
-		...BindingSourceIdRefHop[]
-	];
-	readonly propertyName: string;
-}
-interface BindingSourceSpec {
-	readonly scopes: readonly BindingSourceScopeSpec[];
-	readonly terminal: BindingSourceDirectTerminal | BindingSourceIdRefTerminal;
-}
-export type StaticBindingDirective<T = unknown> = {
-	readonly __brand: "BindingDirective";
-	readonly kind: "static";
-	readonly value: T;
-};
-type RuntimeBindingDirective = {
-	readonly __brand: "BindingDirective";
-} & ({
-	readonly kind: "domainProperty";
-	readonly source: BindingSourceSpec;
-} | {
-	readonly kind: "domainPropertyKey";
-	readonly source: BindingSourceSpec;
-	readonly suffix: string;
-} | {
-	readonly kind: "skip";
-} | {
-	readonly kind: "null";
-} | {
-	readonly kind: "expression";
-	readonly expression: string;
-} | {
-	readonly kind: "resourceKey";
-} | {
-	readonly kind: "placeholder";
-	readonly value: string;
-} | {
-	readonly kind: "domainProperties";
-	readonly sources: readonly BindingSourceSpec[];
-});
-type StaticBindingValueInner<T> = T extends readonly (infer Item)[] ? readonly StaticBindingValue<Item>[] | null : T extends object ? {
-	readonly [K in keyof T]: StaticBindingValue<T[K]>;
-} | null : T | null;
-type StaticBindingValue<T> = StaticBindingValueInner<Exclude<T, undefined>>;
-type BindingDirective<T = unknown> = StaticBindingDirective<StaticBindingValue<T>> | RuntimeBindingDirective;
-type BindingRecord<S> = {
-	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? BindingDirective<S[K]> : NonNullable<S[K]> extends object ? BindingDirective<S[K]> | BindingRecord<NonNullable<S[K]>> : BindingDirective<S[K]>;
-};
-type UntypedBindingRecord = {
-	readonly [parameterName: string]: BindingDirective | UntypedBindingRecord | undefined;
-};
-type ArrayPropertyNameOf<S> = keyof {
-	[K in keyof S & string as NonNullable<S[K]> extends readonly unknown[] ? K : never]: 0;
-} & string;
-interface SourceHelper {
-	direct<TTarget extends MountTarget>(target: TTarget, propertyName: PropertyNameOf<TTarget> | PropertyIdText): BindingSourceSpec;
-	idRef(origin: LazyDomainTypeTarget, refChain: readonly [
-		BindingSourceIdRefHop,
-		...BindingSourceIdRefHop[]
-	], propertyName: string): BindingSourceSpec;
-	parent(innerSource: BindingSourceSpec): BindingSourceSpec;
-	dependencyResource(sourcePackageId: string, resourceKind: "masterData" | "userData", resourceId: string, innerSource: BindingSourceSpec): BindingSourceSpec;
-}
-export declare const Source: SourceHelper;
-type WidenLiteral<T> = T extends string ? string : T extends number ? number : T extends boolean ? boolean : T;
-export declare const Bind: {
-	readonly static: <T>(value: T) => StaticBindingDirective<WidenLiteral<T>>;
-	readonly domainProperty: (source: BindingSourceSpec) => RuntimeBindingDirective;
-	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
-	readonly skip: () => RuntimeBindingDirective;
-	readonly null: () => RuntimeBindingDirective;
-	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Readonly<Record<TName, RuntimeBindingDirective>>>;
-	readonly expression: (expression: string) => RuntimeBindingDirective;
-	readonly resourceKey: () => RuntimeBindingDirective;
-	readonly placeholder: (value: string) => RuntimeBindingDirective;
-	readonly domainProperties: (sources: readonly BindingSourceSpec[]) => RuntimeBindingDirective;
-};
 type TransformTargetSpec = {
 	readonly kind: "local";
 	readonly transform: LazyActionTransformRef;
