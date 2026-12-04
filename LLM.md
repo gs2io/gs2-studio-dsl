@@ -43,16 +43,23 @@ added to it into the starter `index.ts`), or falls back to the name of `<dsl>`. 
 specific package. It writes `package.json`, `tsconfig.json`, a starter `index.ts`, `surfaces/`, these documents under
 `docs/`, and an `AGENTS.md` that lists the commands below with the executable's path; the first build writes the
 ledger. It refuses when one of its files exists or when the target package already holds definitions or data.
+After GS2 Studio is updated, `"<GS2 Studio>" dsl init --refresh --dir <project> --out <dsl>` writes `docs/`, `AGENTS.md`
+and `CLAUDE.md` again and declares the new `gs2-studio-dsl` in `package.json`, changing nothing else; run `npm install`
+after it. A build prints an `[info]` line with that command when `package.json` declares another version.
 
 1. Put every dependency in the project first: add it with `"<GS2 Studio>" package add --dir <project> ...`
    (`"<GS2 Studio>" package search` finds it and prints the arguments), or, for a package you author too, build it into
-   the project with `dsl build`. The DSL cannot install packages.
+   the project with `dsl build`. The DSL cannot install packages. Then declare it in `definePackage({ dependencies })`
+   too, with the spec `package add` prints: `dsl build` makes the package what the DSL declares, so a dependency that
+   `package add` added and the DSL does not declare is taken out of the project by the next build, which warns about it.
 2. If the package depends on other packages, write their surfaces (one file per package of the project):
    `"<GS2 Studio>" dsl surfaces --dir <project> --out <dsl>/surfaces`
    Before you use a dependency, read `<dsl>/surfaces/<packageId>.md` when it exists: the package's own notes on how
    to use it in the DSL and in the game, and what to check.
 3. Write or edit `<dsl>/index.ts`. When the package depends on other packages, declare the dependencies first and build
-   (steps 4 to 7): the build then names the types of the dependencies that need rows from this package.
+   (steps 4 to 7): the build then names the types of the dependencies that need rows from this package. That first build
+   lists every such type in `No master data is registered for domain model "<Type>"` lines; this is expected, and the
+   lines are the list of rows to add.
 4. Type-check: `npx tsc --noEmit -p <dsl>`. Fix every error before building.
 5. First build of a new package:
    `"<GS2 Studio>" dsl build --dir <project> --entry <dsl>/index.ts --write-ledger`
@@ -167,10 +174,12 @@ MUST:
 - Learn what a dependency needs from its surface file, not from its package files: `types.<Type>.propertyDetails`
   gives each property's `type`, `requirement` (for `conditional`, also its `condition`, in the form `Cond` returns,
   and `requiredWhenMet`; see [Conditions](REFERENCE.md#conditions)), `bindingHint` and, when it has
-  one, its `display` (label and description per locale); `actionTransformSignatures.<Name>` gives each transform's category and parameters (name, type,
-  required and, when it has one, description); `types.<Type>.delegatedActions.<Method>.parameters` gives what a
+  one, its `display` (label and description per locale); `actionTransformSignatures.<Name>` gives each transform's category and parameters (an object keyed by
+  parameter name, each with type, required and, when it has one, description); `types.<Type>.delegatedActions.<Method>.parameters` gives what a
   `UiItem.buttonAction` on that method takes as `args`; `types.<Type>.sort` gives the order of its rows, which an overlay of
   the type keeps unless it sets a `sort` other than id ascending. A `ref<T>` parameter or property takes a row id of `T`.
+  The table of surface keys in [Dependencies](REFERENCE.md#dependencies) gives the form of each; the table in
+  [Action transforms](REFERENCE.md#action-transforms) gives where a transform of each category may go.
 - Call a dependency's transform with `dep.transformCall(name, { <parameter>: source })` (spread into an
   `actionPropertyTransforms` entry) or `dep.transformProgram(name, { <parameter>: source })` (in `actionProgram`),
   not with `dep.transformId(...)` and hand-written arguments, so `tsc` and `dsl build` check the parameter names. The
@@ -295,7 +304,7 @@ Names and ids:
 | Enable a button by another type's row (the coins a player owns) | `UiItem.interactable("AffordableInteractable", UiCond.gte(UiSource.rowProp(inventory.type("Item"), "coin", "count"), UiSource.prop("price")))` | [Another type's row](REFERENCE.md#another-types-row) |
 | Choose a UI item and its options | `label` shows text, `templateLabel` text around values, `countdown` the time left until a timestamp, `value` sends a typed value the game formats; a button never disables itself (add `interactable`). `{ name, description }` only label the item in GS2 Studio's editor; leave them out | [UI components](REFERENCE.md#ui-components), [Item options](REFERENCE.md#item-options) |
 | Show every row in the game, in order | A UI component describes one row; the generated `<T>ListHandler` makes one instance of a prefab per row, in the order of `sort` (an overlay: the dependency's order unless it sets a `sort` other than id ascending) | [Rows in the game](REFERENCE.md#rows-in-the-game) |
-| A button on a dependency's delegated action | `UiItem.buttonAction("ReceiveButton", "Receive", args, options)` (first check `types.<T>.uiComponents`, keyed by class name without the `<T>` prefix: a package may already ship the button); `args` takes only the names under `types.<T>.delegatedActions.Receive.parameters` of the surface and needs each `required: true` one; with none required it may be `undefined` | [Dependencies](REFERENCE.md#dependencies) |
+| A button on a dependency's delegated action | `UiItem.buttonAction("ReceiveButton", "Receive", args, options)` (first check `types.<T>.uiComponents`, keyed by class name without the `<T>` prefix: a package may already ship the button); `args` takes only the names under `types.<T>.delegatedActions.Receive.parameters` of the surface and needs each `required: true` one, each mapped to a source, such as `{ count: UiSource.lit(1) }`; with none required it may be `undefined` | [Dependencies](REFERENCE.md#dependencies), [UI components](REFERENCE.md#ui-components) |
 | Code template | `codeTemplates: [{ outputFileName: "File.cs", templateSource: text }]` with a `?raw` import | [Code templates](REFERENCE.md#code-templates) |
 | Tell the authors of dependent packages how to use yours | `usageNotes: text` with a `?raw` import of a `USAGE.md` | [Usage notes](REFERENCE.md#usage-notes) |
 | Use another package of the project | `dependencyPackage(surface)`, `dependencies: { [dep.packageId]: spec }`; spec `"*"` (authored in the project), or for an installed package the spec the package that installed it declares, or for one only in `project-lock.json` the spec its entry gives (`"github:gs2io/gs2-studio-package"` for an official package) | [Dependencies](REFERENCE.md#dependencies) |

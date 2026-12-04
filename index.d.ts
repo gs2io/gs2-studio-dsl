@@ -6153,7 +6153,6 @@ export type UiItemSpec<TName extends string = string> = ({
 	readonly sources: Readonly<Record<string, UiValueSourceSpec<TName>>>;
 	readonly fallbackText?: string;
 } & UiItemOptions);
-declare function rowProp<TTarget extends LazyDomainTypeTarget>(target: TTarget, rowId: string, propertyName: PropertyNameOf<TTarget>): UiForeignRowSourceSpec;
 export declare const UiSource: {
 	readonly prop: <TName extends string = never>(propertyName: NoInfer<TName>) => UiPropertySourceSpec<TName>;
 	readonly inheritedProp: (propertyId: string) => Extract<UiPropertySourceSpec<never>, {
@@ -6203,6 +6202,7 @@ export declare const UiItem: {
 		readonly fallbackText?: string;
 	}) => UiItemSpec<TName>;
 };
+declare function rowProp<TTarget extends LazyDomainTypeTarget>(target: TTarget, rowId: string, propertyName: PropertyNameOf<TTarget>): UiForeignRowSourceSpec;
 export interface AuthoredInstanceSpec {
 	readonly kind: "authoredInstance";
 	readonly type: DomainTypeTarget;

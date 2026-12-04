@@ -1144,6 +1144,24 @@ const AcquireItem = defineActionTransform("AcquireItem", {
 | `parameters?` | `{ [name]: { type, description?, required? } }`. `type` is a primitive, enum, `ref` or action type, or a list of one; `required` defaults to `true`. An inline or inline element type fails with `unsupportedTransformParameterType`. |
 | `outputs` | Array of direct outputs (`{ kind: "direct", actionName, resource?, parameterMappings?, conditions? }`) or delegation outputs (`{ kind: "delegation", target, arguments?, conditions? }`). Outputs built in a helper or with `flatMap` need the annotation `ActionTransformOutputSpec[]` ([Exported types](#exported-types)). |
 
+A transform's actions go only where actions of its `category` go. The type of the GS2 field decides which, not its name:
+an action list of a master data resource is filled by child resources whose `model` is that type, and an action property
+holds that kind of action.
+
+| `category` | GS2 field type (child `model`) | Fields of that type, for example | Action property |
+| --- | --- | --- | --- |
+| `"acquire"` | `[]transaction::AcquireAction` (`GS2.transaction.AcquireAction`) | `acquireActions` of `exchange.RateModel` and `showcase.SalesItem`, `completeAcquireActions` of `mission.MissionTaskModel`, `firstCompleteAcquireActions` and `failedAcquireActions` of `quest.QuestModel`, `readAcquireActions` of `inbox.GlobalMessage` | `PT.listOf(PT.acquireAction())` |
+| `"consume"` | `[]transaction::ConsumeAction` (`GS2.transaction.ConsumeAction`) | `consumeActions` of `exchange.RateModel`, `quest.QuestModel` and `showcase.SalesItem`, `releaseConsumeActions` of `skillTree.NodeModel`, `missedReceiveReliefConsumeActions` of `loginReward.BonusModel` | `PT.listOf(PT.consumeAction())` |
+| `"verify"` | `[]transaction::VerifyAction` (`GS2.transaction.VerifyAction`) | `verifyActions` of `exchange.RateModel`, `quest.QuestModel` and `showcase.SalesItem`, `releaseVerifyActions` of `skillTree.NodeModel`, `verifyCompleteConsumeActions` of `mission.MissionTaskModel` (verify actions, despite its name) | `PT.listOf(PT.verifyAction())` |
+
+A delegation output calls a transform of the same category (`delegationCategoryMismatch` otherwise). A transform of
+another category in a master data resource's `actionProgram` or in an `actionPropertyTransforms` entry is an error:
+`dsl build` saves the package and prints it as an `[error]` line, such as `The transform makes consume actions, but
+"actionProgram" takes acquire actions.` or `the action transform AcquireItem of example-inventory added to "cost" makes
+acquire actions, but "cost" holds consume actions`. Fix it before you deploy: use a transform of the category the place
+takes, or move the transform to a place that takes its category. Read a dependency's transform's category in
+`actionTransformSignatures.<Name>.category` of its surface.
+
 A direct output's `parameterMappings` maps each request field of the action to its value, made with `OutputMap`. Field
 paths may index arrays: `{ "acquireCounts[0].count": OutputMap.parameter("count") }`.
 
@@ -1319,6 +1337,7 @@ import {
   Source,
   transactionSettingV2,
   UiItem,
+  UiSource,
 } from "gs2-studio-dsl";
 import { GS2 } from "gs2-studio-dsl/gs2";
 
@@ -1375,7 +1394,8 @@ export const exampleItemSample = definePackage({
     }),
   ],
   // The package form hosts the method on this package's overlay of the dependency's Item. The generated method fills
-  // `config` with one entry: the key `itemName` and, as its value, the `id` of the row its handler holds.
+  // `config` with one entry: the key `itemName` and, as its value, the `id` of the row its handler holds. It takes the
+  // exchange's `count` from its caller, the button below.
   delegatedActions: [
     {
       target: Item,
@@ -1384,7 +1404,6 @@ export const exampleItemSample = definePackage({
         targetActionKey: "Gs2Exchange:RateModel.Exchange",
         targetResource: SampleRateModel,
         parameterOverrides: [
-          { parameterName: "count", source: { kind: "static", value: 1 } },
           {
             parameterName: "config",
             source: {
@@ -1405,7 +1424,9 @@ export const exampleItemSample = definePackage({
     },
   ],
   uiComponents: [
-    defineUiComponent(Item, { items: [UiItem.buttonAction("SampleButton", "TakeSample")] }),
+    defineUiComponent(Item, {
+      items: [UiItem.buttonAction("SampleButton", "TakeSample", { count: UiSource.lit(1) })],
+    }),
   ],
 });
 ```
@@ -1497,6 +1518,18 @@ the GS2 resource that holds it, and an item that shows a property with hint `non
 
 A `PT.localizedString` operand reads the translation for the player's locale: `truthy`, `eq` and `neq` only
 ([Localized text](#localized-text)).
+
+A button's `args` maps each parameter name to a `UiSource` (a property of the row, or a literal), read when the button is
+clicked. `example-item-sample`'s delegated action leaves the exchange's `count` to its caller, so its surface lists
+`count` under `types.Item.delegatedActions.TakeSample.parameters`, and the button gives it:
+
+```ts
+uiComponents: [
+  defineUiComponent(Item, {
+    items: [UiItem.buttonAction("SampleButton", "TakeSample", { count: UiSource.lit(1) })],
+  }),
+],
+```
 
 Rules: class names are PascalCase and unique among all UI components of the same target type; property names must exist
 on the target (`uiComponentUnknownProperty`); a button's method must be a delegated action registered for the target or
@@ -1864,7 +1897,7 @@ Besides names and ids, the surface describes what a dependent needs to use them:
 | `types.<Type>.mountedBy` | `masterData` and `userData`: the GS2 models (`<service>.<Model>`) of this package's own resources mounted on the type, sorted. A type mounted only by a namespace, such as `CurrencyStore` (`money2.Namespace`), gets no Handler. Other packages that overlay the type list their resources in their own surfaces. |
 | `shippedRowsOfDependencyTypes` | The ids of the rows this package ships of a dependency's type it does not declare (`instance(dep.type("<Type>"), ...)`), keyed `<canonicalPackageId>:<canonicalTypeId>` of the type, as its surface entries publish them. |
 | `usageNotes` | The package's usage notes ([Usage notes](#usage-notes)); absent when it has none. `dsl surfaces` also writes them as `<dir>/<packageId>.md`. |
-| `actionTransformSignatures.<Name>` | `category` (`acquire`, `consume` or `verify`) and `parameters`: per parameter in declaration order, `type`, `required` and, only when the parameter gives one, `description` (one text, not per locale). A `ref<T>` parameter takes a row id of `T`. |
+| `actionTransformSignatures.<Name>` | `category` (`acquire`, `consume` or `verify`; see the table in [Action transforms](#action-transforms) for where its actions go) and `parameters`: an object keyed by parameter name, in declaration order, whose value is `{ type, required, description? }` (`description` only when the parameter gives one, one text, not per locale), such as `"count": { "type": "int32", "required": true }`. A `ref<T>` parameter takes a row id of `T`. |
 
 A surface written by an older GS2 Studio has neither `propertyDetails` nor `actionTransformSignatures`; `transformCall` and `transformProgram` then fail to compile and
 throw. Write it again with `dsl surfaces`.
