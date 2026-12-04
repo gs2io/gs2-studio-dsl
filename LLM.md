@@ -45,7 +45,8 @@ specific package. It writes `package.json`, `tsconfig.json`, a starter `index.ts
 ledger. It refuses when one of its files exists or when the target package already holds definitions or data.
 After GS2 Studio is updated, `"<GS2 Studio>" dsl init --refresh --dir <project> --out <dsl>` writes `docs/`, `AGENTS.md`
 and `CLAUDE.md` again and declares the new `gs2-studio-dsl` in `package.json`, changing nothing else; run `npm install`
-after it. A build prints an `[info]` line with that command when `package.json` declares another version.
+after it. A build prints an `[info]` line with that command when `package.json` declares another version, a refused
+build too.
 
 1. Put every dependency in the project first: add it with `"<GS2 Studio>" package add --dir <project> ...`
    (`"<GS2 Studio>" package search` finds it and prints the arguments), or, for a package you author too, build it into
@@ -64,9 +65,13 @@ after it. A build prints an `[info]` line with that command when `package.json` 
 5. First build of a new package:
    `"<GS2 Studio>" dsl build --dir <project> --entry <dsl>/index.ts --write-ledger`
    It replaces the project's package with the id `definePackage({ id })` declares (or adds it beside the project's
-   other packages when no package with that id exists), leaving other packages unchanged. Building a package that
-   shares read-only dependencies with an empty local package (such as a leftover `local-project`) is refused so the
-   project does not end up with duplicate editable packages.
+   other packages when no package with that id exists), leaving other packages unchanged, except an empty local package
+   beside it (such as a `local-project` left from before the DSL): the build takes out of that one's dependencies each
+   package this one depends on as well, and says so in an `[info]` line; the project keeps them through this package.
+   When that empty package still shares one through a package only it declares, the build is refused
+   (`CLI_DSL_REDUNDANT_EMPTY_PACKAGE`) and prints how to fix it, such as the dependency entry to add to
+   `definePackage({ dependencies })`. Without `--target-package`, `package add` and `package remove` leave such an
+   empty package out when they choose the package to change.
 6. Later builds: the same command without `--write-ledger`. Add `--write-ledger` only when the build reports missing
    ledger tokens for things you added (a type, property, row or transform, or the first UI component, delegated action,
    `UiCond.rowElement` or `UiSource.rowProp` on a dependency's type you declare no overlay of, which adds that type's
@@ -96,7 +101,10 @@ MUST:
 - Register every domain type definition you reference in `definePackage({ domainTypes: [...] })`. Refer to types,
   resources and action transforms by their definition handles (never by raw type name strings).
 - Use thunks (`() => Type` or `() => resource`) when two definitions refer to each other or when a definition refers to
-  one declared later in the file.
+  one declared later in the file. A thunk defers the value, not its type: when a type's `delegatedActions` names
+  `targetResource: () => resource` and that resource's definition reads the type back (a rate model whose rows are the
+  type's, for example), `tsc` reports TS7022 or TS7023 ("implicitly has type 'any'"). Register that delegated action on
+  the package instead (`definePackage({ delegatedActions })`, [Delegated actions](REFERENCE.md#delegated-actions)).
 - Import types with `import type` or `type` specifiers (`import { type LocalizedDisplay, PT } from "gs2-studio-dsl"`).
 - Name domain types in PascalCase and properties in camelCase. Never declare a property named `id`.
 - Bind every `.masterData()` property in some master data resource and every `.userData()` property in some user data
@@ -230,7 +238,8 @@ MUST NOT:
 - Edit generated package JSON in the project.
 - Change, swap or reuse an existing id in `id-ledger.json`. Other packages and projects refer to these ids.
 - Delete ledger entries. Move the entry of a removed thing from `random` to `retired`; move the id of a renamed thing to
-  its new token.
+  its new token. To bring a removed thing back as the same thing, move its entry from `retired` back to `random`
+  ([The id ledger](REFERENCE.md#the-id-ledger) says how).
 - Hand-write ids (`dt_...`, `prop_...`, `at_...`, `mdr_...`) in the DSL. Take them from a surface or let the build
   generate them.
 - Use `enum`, `namespace` with values, parameter properties, top-level `await`, dynamic `import()` of the DSL modules,

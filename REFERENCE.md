@@ -1289,7 +1289,7 @@ no step of its own to undo one.
 | Field | Meaning |
 | --- | --- |
 | `targetActionKey` | The catalog action, `Gs2<Service>:<Model>.<Method>`. |
-| `targetResource` | A master or user data resource handle (or `() => resource`) of this package. A resource of another package fails with `invalidDelegatedActionResourceRef`. |
+| `targetResource` | A master or user data resource handle (or `() => resource`) of this package. A resource of another package fails with `invalidDelegatedActionResourceRef`. When the resource's definition reads the host type back, a thunk on the type still leaves `tsc` with TS7022/TS7023 (the thunk defers the value, not its type): register the method on the package instead. |
 | `parameterOverrides?` | `{ parameterName, source }[]`. `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }` (a property of the host type), `{ kind: "actionLiteral", value }` or `{ kind: "listEntries", entries }` (a list parameter, such as `config`; see [Passing a row's values to a dependency's rate model](#passing-a-rows-values-to-a-dependencys-rate-model)). Parameters you do not override are left to the generated method's caller. |
 
 Registering on a type the package does not include in `domainTypes` fails with `domainTypeDefinitionNotRegistered`.
@@ -1511,10 +1511,10 @@ the GS2 resource that holds it, and an item that shows a property with hint `non
 
 | Member | Holds when |
 | --- | --- |
-| `UiCond.truthy(source)` | `source` is truthy. |
+| `UiCond.truthy(source)` | `source` is truthy: a `bool` that is true, a number that is not 0, a string that is not empty. An optional `timestamp` holds once it is set (0 reads as not set), at any time, past or future; a required one always holds. |
 | `UiCond.eq`, `neq`, `gt`, `gte`, `lt`, `lte` `(lhs, rhs)` | The comparison of two sources holds. Either side may be `UiSource.rowProp(...)`. |
 | `UiCond.and(...conditions)`, `UiCond.or(...conditions)`, `UiCond.not(condition)` | Combinations. Nesting is limited to 16 levels. |
-| `UiCond.rowElement(parentTarget, listPropertyName)` | Reads a `bool` list property of the parent row (`uiComponentRowElementListNotBoolList` otherwise); not covered further by this reference. |
+| `UiCond.rowElement(parentTarget, listPropertyName)` | On a row listed under a parent row, the parent row's `bool` list property `listPropertyName` (`uiComponentRowElementListNotBoolList` for another kind of list) is true at this row's position in the list it is listed in (the binder's `ElementIndex`). The row reads the parent through the parent type's handler above it in the scene; when that handler holds another parent row, or the position is outside the list, it reads false. A login reward's day rows show whether that day was received with `UiCond.rowElement(LoginRewardCollection, "receivedSteps")`. No `UiCond` or `UiSource` counts the true entries of a list (such as how many days were received); count them from the parent's model in a script. |
 
 A `PT.localizedString` operand reads the translation for the player's locale: `truthy`, `eq` and `neq` only
 ([Localized text](#localized-text)).
@@ -2101,6 +2101,10 @@ Rules:
 - A row token contains the row id, so changing a composite-key row id looks like a rename. Check the new id against
   the composite key rule (see [Keys and identity](#keys-and-identity)) before you move its token.
 - Deleting one: move its token and id from `random` to `retired`.
+- Bringing back a deleted one under the same token, as the same thing (a row other packages, projects or players' data
+  still refer to): move its token and id from `retired` back to `random`, keeping the id and removing the entry from
+  `retired` (an id in both sections fails the build). The build does not offer this: for a token it finds only in
+  `retired`, it asks to record a new id, which makes a new thing with a new identity.
 - Resource and UI component ids are computed by the build, and the build reports nothing when they change. Renaming a
   type changes the ids of its UI component, of each item of that component, and of each user data resource mounted on
   the type (other packages may refer to that resource, for example as a delegated action target). Master data resource
@@ -2137,8 +2141,10 @@ Rules:
 `dsl build` evaluates the entry, checks the package, and on success saves it into the project as the package whose id
 `definePackage({ id })` declares, beside the project's other packages: when the project already has a local package with
 that id it replaces it (`replaced <id> in <project>`), and otherwise adds it (`added <id> in <project>`). It changes no
-other package, and refuses a build that would share read-only dependencies with another empty local package (such as a
-leftover `local-project`). Deploy and code generation cover every package of the project, and a dependency several
+other package but an empty local package beside it (such as a `local-project` left from before the DSL): it takes out
+of that one's dependencies each package the built package depends on as well (an `[info]` line names them; the project
+keeps them through the built package), and refuses the build while that empty package still shares a read-only
+dependency through a package only it declares. Deploy and code generation cover every package of the project, and a dependency several
 packages declare is in the project once. The build writes the ledger (when it changes), then the project, then
 `dependency-surface.json` beside the ledger. When a check fails it writes nothing.
 
@@ -2150,7 +2156,7 @@ packages declare is in the project once. The build writes the ledger (when it ch
 | `CLI_DSL_PACKAGE_ID_TAKEN` | The package id is a dependency installed in the project. | Use another id. |
 | `CLI_DSL_DEPENDENCY_NOT_INSTALLED` | A declared dependency is not in the project. | For a package authored in the project, build it with `dsl build` first; for another package, add it in GS2 Studio. |
 | `CLI_DSL_DEPENDENCY_SPEC_MISMATCH` | The spec of an installed package names another source than the one the project installed it from, such as `*`. | Declare it with the spec the message prints. |
-| `CLI_DSL_REDUNDANT_EMPTY_PACKAGE` | Another empty local package in the project (such as a leftover `local-project`) shares read-only dependencies with the package being built, which would make save-destination selection ambiguous in the editor. | Change `id` in `definePackage(...)` to take over that empty package, or rename that empty package to this id in GS2 Studio (or create the project with `project create --package-id <id>`). |
+| `CLI_DSL_REDUNDANT_EMPTY_PACKAGE` | An empty local package in the project (such as a leftover `local-project`) declares a package that brings in read-only dependencies the package being built uses too, which would make save-destination selection ambiguous in the editor. The build already takes out of it the packages the built package depends on itself. | Add the dependency entries the message prints to `dependencies` in `definePackage(...)` and build again: the build then takes them out of the empty package. A new package can instead take the empty one over by its `id`. |
 | `CLI_DSL_LEDGER_MISSING` | No ledger, and no `--write-ledger`. | Run with `--write-ledger` the first time. |
 | `CLI_DSL_LEDGER_MISMATCH` | Missing tokens (listed with candidate ids), tokens that are no longer current, likely renames (a token not current paired with a missing one), or a retired token that reappeared. | A rename (the line says `looks like a rename`, or you renamed it): move the old token's id to the new token, as [The id ledger](#the-id-ledger) says. A removal: move the token and its id to `retired`. Then, only for tokens of things you added, rerun with `--write-ledger`. A reappeared token: add the override the message shows. |
 | `CLI_DSL_LEDGER_INVALID` | The ledger is not canonical JSON of the shape above. | Repair the file as the message says. |
