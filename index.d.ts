@@ -1440,6 +1440,8 @@ interface FormationFormModelSchema {
 	readonly name: string;
 	readonly metadata?: string;
 	readonly slots: readonly FormationSlotModelSchema[];
+	readonly enableUniquePropertyId?: string;
+	readonly uniquePropertyIdRegex?: string;
 }
 interface FormationMoldModelSchema {
 	readonly name: string;
@@ -1452,6 +1454,8 @@ interface FormationPropertyFormModelSchema {
 	readonly name: string;
 	readonly metadata?: string;
 	readonly slots: readonly FormationSlotModelSchema[];
+	readonly enableUniquePropertyId?: string;
+	readonly uniquePropertyIdRegex?: string;
 }
 interface FormationMoldSchema {
 	readonly moldId: string;

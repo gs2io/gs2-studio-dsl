@@ -47,6 +47,15 @@ After GS2 Studio is updated, `"<GS2 Studio>" dsl init --refresh --dir <project> 
 and `CLAUDE.md` again and declares the new `gs2-studio-dsl` in `package.json`, changing nothing else; run `npm install`
 after it. A build prints an `[info]` line with that command when `package.json` declares another version, a refused
 build too.
+A package keeps the version it was added with; a GS2 Studio update does not move it. When a dependency's notes
+(`surfaces/<packageId>.md`) do not cover what you need, or the file does not exist, run
+`"<GS2 Studio>" package update --dir <project>` with the same source option as `package add` (`package search` prints
+it): it moves the package to its newest version and prints `<id>@<old> → <new>`; any other first line means it
+already was the newest. Then write the surfaces again (step 2 below) and read the notes again, and tell the user which
+packages moved, as a newer version can rename what the game's own code uses. A package that came with another one is
+added to the project's own package by the update, and the next build takes it out of that package again with a
+warning that prints the declaration for `definePackage({ dependencies })`; add it, or leave it out (the project keeps
+the newer version either way).
 
 1. Put every dependency in the project first: add it with `"<GS2 Studio>" package add --dir <project> ...`
    (`"<GS2 Studio>" package search` finds it and prints the arguments), or, for a package you author too, build it into

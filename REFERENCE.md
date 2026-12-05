@@ -309,9 +309,12 @@ UTC: it ends with `Z`, never with an offset such as `+09:00`, so convert local t
 in Japan, UTC+9, is `"2026-11-30T15:00:00Z"`). The date and time must exist (no `24:00:00`, no 30 February) and the year
 is 0001 to 9999. `tsc` checks none of this; `dsl build` refuses another form (`it is not a UTC ISO 8601 timestamp`) and a
 date or time that does not exist (`it is not a valid date and time`).
-GS2's documentation does not say whether the end of a period, such as `endAt` of `foundation-economy-schedule`'s
-`Schedule` (GS2-Schedule's `absoluteEnd`), is itself inside the period. When that second matters, give the last
-moment that must be inside: `"2026-12-31T14:59:59Z"` keeps 31 December open to its end in Japan.
+The end of an absolute period is not inside it: GS2-Schedule treats such an event as running while `absoluteBegin <=
+now < absoluteEnd`, so `endAt` of `foundation-economy-schedule`'s `Schedule` is the first moment after the period.
+`"2026-12-31T15:00:00Z"` keeps 31 December open to its end in Japan.
+The DSL is evaluated at every build, so a timestamp computed with JavaScript's `Date` is fine when it starts from a
+fixed time and ends in the form above; one computed from the current time moves at every build, and the next deploy
+moves the period with it.
 
 `PT.ref` takes a domain type handle (`Item`), a thunk (`() => Item`) for circular or forward references, or a
 dependency type handle (`dep.type("Item")`; see [Dependencies](#dependencies)). An unregistered target fails with
