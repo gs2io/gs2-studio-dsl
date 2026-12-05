@@ -4710,7 +4710,6 @@ interface SkillTreeNodeModelSchema {
 	readonly metadata?: string;
 	readonly releaseVerifyActions?: readonly TransactionVerifyActionSchema[];
 	readonly releaseConsumeActions?: readonly TransactionConsumeActionSchema[];
-	readonly restrainReturnRate?: number;
 	readonly premiseNodeNames?: readonly string[];
 }
 interface SkillTreeStatusSchema {
@@ -4718,6 +4717,7 @@ interface SkillTreeStatusSchema {
 	readonly userId: string;
 	readonly propertyId: string;
 	readonly releasedNodeNames?: readonly string[];
+	readonly revertAcquireActions?: readonly TransactionAcquireActionSchema[];
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
 	readonly revision?: number;
