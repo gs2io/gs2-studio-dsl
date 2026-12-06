@@ -5704,6 +5704,8 @@ interface PublishedUiComponentItem {
 	readonly template?: string | Readonly<Record<string, string>>;
 	/** What a `label`, `countdown` or `templateLabel` shows while its value is unset; absent when its author gave none. */
 	readonly fallbackText?: string;
+	/** True for a `countdown` that invalidates its row's handler once it reaches zero; absent when it does not. */
+	readonly invalidateAtZero?: boolean;
 }
 interface PublishedInlineElementSchema {
 	readonly properties: Readonly<Record<string, string>>;
@@ -6128,6 +6130,7 @@ export type UiItemSpec<TName extends string = string> = ({
 	readonly componentClassName: string;
 	readonly source: UiPropertySourceSpec<TName>;
 	readonly fallbackText?: string;
+	readonly invalidateAtZero?: boolean;
 } & UiItemOptions) | ({
 	readonly kind: "image";
 	readonly componentClassName: string;
@@ -6191,6 +6194,7 @@ export declare const UiItem: {
 	readonly value: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions) => UiItemSpec<TName>;
 	readonly countdown: <TName extends string = never>(componentClassName: string, source: NoInfer<UiPropertySourceSpec<TName>>, options?: UiItemOptions & {
 		readonly fallbackText?: string;
+		readonly invalidateAtZero?: boolean;
 	}) => UiItemSpec<TName>;
 	readonly image: <TName extends string = never>(componentClassName: string, source: NoInfer<UiValueSourceSpec<TName>>, imageMode: UiImageMode, options?: UiItemOptions & {
 		readonly fallback?: string;

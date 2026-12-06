@@ -47,12 +47,14 @@ After GS2 Studio is updated, `"<GS2 Studio>" dsl init --refresh --dir <project> 
 and `CLAUDE.md` again and declares the new `gs2-studio-dsl` in `package.json`, changing nothing else; run `npm install`
 after it. A build prints an `[info]` line with that command when `package.json` declares another version, a refused
 build too.
-A package keeps the version it was added with; a GS2 Studio update does not move it. When a dependency's notes
-(`surfaces/<packageId>.md`) do not cover what you need, or the file does not exist, run
+A package keeps the version it was added with; a GS2 Studio update does not move it, and older notes
+(`surfaces/<packageId>.md`) cannot tell you what they lack. So before you start on a request, run
 `"<GS2 Studio>" package update --dir <project>` with the same source option as `package add` (`package search` prints
-it): it moves the package to its newest version and prints `<id>@<old> → <new>`; any other first line means it
-already was the newest. Then write the surfaces again (step 2 below) and read the notes again, and tell the user which
-packages moved, as a newer version can rename what the game's own code uses. A package that came with another one is
+it) for each dependency the request builds on (whose rows, actions or generated components it uses or changes; not the
+ones it adds or does not touch): it moves the package to its newest version and prints `<id>@<old> → <new>`; any other
+first line means it already was the newest. Then write the surfaces again (step 2 below) and read the notes, and name
+the packages that moved first in your report: the user did not ask for the update, and a newer version can rename what
+the game's own code uses. A package that came with another one is
 added to the project's own package by the update, and the next build takes it out of that package again with a
 warning that prints the declaration for `definePackage({ dependencies })`; add it, or leave it out (the project keeps
 the newer version either way).
@@ -134,7 +136,9 @@ MUST:
   instead of writing one that calls the same action.
 - Show the time left until a timestamp (a row's next scheduled change) with a `UiItem.countdown`, or the one a dependency
   lists in `types.<Type>.uiComponents` (`kind: "countdown"`), never with a hand-written timer: it counts on the
-  session's GS2 clock, which `DateTime.UtcNow` is not. See [UI components](REFERENCE.md#ui-components).
+  session's GS2 clock, which `DateTime.UtcNow` is not. When GS2 changes the row at that time without an action (a daily
+  reset, an event's end), give the countdown `invalidateAtZero: true` instead of a script that calls `Invalidate()`; a
+  dependency's countdown listed with `invalidateAtZero: true` already does. See [UI components](REFERENCE.md#ui-components).
 - Place an `activeToggle` on a GameObject that stays active below the type's Handler, with what it shows or hides as
   its targets, never on a GameObject it hides: once hidden it stops listening and never shows it again. See
   [UI components](REFERENCE.md#ui-components).
@@ -208,7 +212,10 @@ MUST:
   [Action programs](REFERENCE.md#action-programs-and-arguments).
 - Add the rows a dependency's type needs from the project with `instance(dep.type("<Type>"), id, values)` in
   `definePackage({ instances: [...] })`: every type a build names in `No master data is registered for domain model
-  "<Type>"`. Never author a row whose id a surface lists for the same type (`shippedRowIds`,
+  "<Type>"`. When two dependencies that do not build on each other overlay the type (a dictionary package and a grade
+  package both overlay `Character`), rows written with `dep.type(...)` reach both overlays and no single definition
+  applies: declare your own overlay of the type, made as when several surfaces list the same type. The rows then read
+  it, written with `dep.type(...)` or with your overlay. Never author a row whose id a surface lists for the same type (`shippedRowIds`,
   `shippedRowsOfDependencyTypes`): a package ships it, and a row with its id replaces it (use `overlayInstance`). Take
   the values from `types.<Type>.propertyDetails` of the surface. Give a value to every `requirement: "always"` property
   except `id` (the row id), `userData` properties and action lists
