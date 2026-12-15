@@ -1153,7 +1153,7 @@ holds that kind of action.
 
 | `category` | GS2 field type (child `model`) | Fields of that type, for example | Action property |
 | --- | --- | --- | --- |
-| `"acquire"` | `[]transaction::AcquireAction` (`GS2.transaction.AcquireAction`) | `acquireActions` of `exchange.RateModel` and `showcase.SalesItem`, `completeAcquireActions` of `mission.MissionTaskModel`, `firstCompleteAcquireActions` and `failedAcquireActions` of `quest.QuestModel`, `readAcquireActions` of `inbox.GlobalMessage` | `PT.listOf(PT.acquireAction())` |
+| `"acquire"` | `[]transaction::AcquireAction` (`GS2.transaction.AcquireAction`) | `acquireActions` of `exchange.RateModel` and `showcase.SalesItem`, `cancelAcquireActions` of `exchange.RateModel`, `completeAcquireActions` of `mission.MissionTaskModel`, `firstCompleteAcquireActions` and `failedAcquireActions` of `quest.QuestModel`, `readAcquireActions` of `inbox.GlobalMessage` | `PT.listOf(PT.acquireAction())` |
 | `"consume"` | `[]transaction::ConsumeAction` (`GS2.transaction.ConsumeAction`) | `consumeActions` of `exchange.RateModel`, `quest.QuestModel` and `showcase.SalesItem`, `releaseConsumeActions` of `skillTree.NodeModel`, `missedReceiveReliefConsumeActions` of `loginReward.BonusModel` | `PT.listOf(PT.consumeAction())` |
 | `"verify"` | `[]transaction::VerifyAction` (`GS2.transaction.VerifyAction`) | `verifyActions` of `exchange.RateModel`, `quest.QuestModel` and `showcase.SalesItem`, `releaseVerifyActions` of `skillTree.NodeModel`, `verifyCompleteConsumeActions` of `mission.MissionTaskModel` (verify actions, despite its name) | `PT.listOf(PT.verifyAction())` |
 

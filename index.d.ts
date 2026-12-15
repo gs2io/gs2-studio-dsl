@@ -107,6 +107,10 @@ interface AccountNamespaceSchema {
 	readonly doTakeOverScript?: AccountScriptSettingSchema;
 	readonly banScript?: AccountScriptSettingSchema;
 	readonly unBanScript?: AccountScriptSettingSchema;
+	readonly accountDeletionSetting?: AccountAccountDeletionSettingSchema;
+	readonly requestDeletionScript?: AccountScriptSettingSchema;
+	readonly cancelDeletionScript?: AccountScriptSettingSchema;
+	readonly executeDeletionScript?: AccountScriptSettingSchema;
 	readonly logSetting?: AccountLogSettingSchema;
 }
 interface AccountAccountSchema {
@@ -117,6 +121,8 @@ interface AccountAccountSchema {
 	readonly banStatuses?: readonly AccountBanStatusSchema[];
 	readonly banned?: boolean;
 	readonly lastAuthenticatedAt?: string;
+	readonly deletionRequestedAt?: string;
+	readonly deletionScheduledAt?: string;
 	readonly createdAt?: string;
 	readonly revision?: number;
 }
@@ -140,7 +146,9 @@ interface AccountDataOwnerSchema {
 interface AccountTakeOverTypeModelSchema {
 	readonly type: number;
 	readonly metadata?: string;
-	readonly openIdConnectSetting: AccountOpenIdConnectSettingSchema;
+	readonly takeOverMethod?: string;
+	readonly openIdConnectSetting?: AccountOpenIdConnectSettingSchema;
+	readonly issuedCodeSetting?: AccountIssuedCodeSettingSchema;
 }
 interface AccountOpenIdConnectSettingSchema {
 	readonly configurationPath: string;
@@ -152,6 +160,11 @@ interface AccountOpenIdConnectSettingSchema {
 	readonly doneEndpointUrl?: string;
 	readonly additionalScopeValues?: readonly AccountScopeValueSchema[];
 	readonly additionalReturnValues?: readonly string[];
+}
+interface AccountIssuedCodeSettingSchema {
+	readonly expiresDays: number;
+	readonly maxFailedAttempts?: number;
+	readonly deleteOnUse?: boolean;
 }
 interface AccountScopeValueSchema {
 	readonly key: string;
@@ -184,6 +197,11 @@ interface AccountScriptSettingSchema {
 interface AccountLogSettingSchema {
 	readonly loggingNamespaceId: string;
 }
+interface AccountAccountDeletionSettingSchema {
+	readonly gracePeriodMinutes?: number;
+	readonly loginDuringGracePeriod?: string;
+	readonly cleanUserDataScope?: string;
+}
 interface AccountTransactionSettingSchema {
 	readonly enableAutoRun?: boolean;
 	readonly enableAtomicCommit?: boolean;
@@ -206,12 +224,14 @@ interface AccountModelRegistry {
 	DataOwner: AccountDataOwnerSchema;
 	TakeOverTypeModel: AccountTakeOverTypeModelSchema;
 	OpenIdConnectSetting: AccountOpenIdConnectSettingSchema;
+	IssuedCodeSetting: AccountIssuedCodeSettingSchema;
 	ScopeValue: AccountScopeValueSchema;
 	PlatformUser: AccountPlatformUserSchema;
 	BanStatus: AccountBanStatusSchema;
 	GitHubCheckoutSetting: AccountGitHubCheckoutSettingSchema;
 	ScriptSetting: AccountScriptSettingSchema;
 	LogSetting: AccountLogSettingSchema;
+	AccountDeletionSetting: AccountAccountDeletionSettingSchema;
 	TransactionSetting: AccountTransactionSettingSchema;
 	TransactionSettingV2: AccountTransactionSettingV2Schema;
 }
@@ -280,6 +300,10 @@ interface AdRewardTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface AdRewardAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface AdRewardModelRegistry {
 	Namespace: AdRewardNamespaceSchema;
 	Point: AdRewardPointSchema;
@@ -292,6 +316,7 @@ interface AdRewardModelRegistry {
 	LogSetting: AdRewardLogSettingSchema;
 	TransactionSetting: AdRewardTransactionSettingSchema;
 	TransactionSettingV2: AdRewardTransactionSettingV2Schema;
+	AcquireAction: AdRewardAcquireActionSchema;
 }
 interface AuthAccessTokenSchema {
 	readonly userId: string;
@@ -384,12 +409,35 @@ interface BuffModelRegistry {
 	TransactionSetting: BuffTransactionSettingSchema;
 	TransactionSettingV2: BuffTransactionSettingV2Schema;
 }
+interface TransactionAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
+interface TransactionConsumeActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
+interface TransactionVerifyActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
+interface TransactionConfigSchema {
+	readonly key: string;
+	readonly value?: string;
+}
+interface TransactionModelRegistry {
+	AcquireAction: TransactionAcquireActionSchema;
+	ConsumeAction: TransactionConsumeActionSchema;
+	VerifyAction: TransactionVerifyActionSchema;
+	Config: TransactionConfigSchema;
+}
 interface ChatNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
 	readonly transactionSettingV2?: ChatTransactionSettingV2Schema;
 	readonly allowCreateRoom?: boolean;
 	readonly messageLifeTimeDays?: number;
+	readonly enableBackendPostBan?: boolean;
 	readonly postMessageScript?: ChatScriptSettingSchema;
 	readonly createRoomScript?: ChatScriptSettingSchema;
 	readonly deleteRoomScript?: ChatScriptSettingSchema;
@@ -403,6 +451,7 @@ interface ChatRoomSchema {
 	readonly userId?: string;
 	readonly metadata?: string;
 	readonly whiteListUserIds?: readonly string[];
+	readonly verifyActions?: readonly TransactionVerifyActionSchema[];
 }
 interface ChatMessageSchema {
 	readonly roomName?: string;
@@ -416,6 +465,17 @@ interface ChatSubscribeSchema {
 	readonly roomName: string;
 	readonly notificationTypes?: readonly ChatNotificationTypeSchema[];
 	readonly createdAt?: string;
+	readonly expiresAt?: string;
+	readonly revision?: number;
+}
+interface ChatPostBanSchema {
+	readonly postBanId: string;
+	readonly name?: string;
+	readonly userId: string;
+	readonly roomName?: string;
+	readonly reason?: string;
+	readonly releaseAt?: string;
+	readonly createdAt?: string;
 	readonly revision?: number;
 }
 interface ChatCategoryModelSchema {
@@ -425,6 +485,11 @@ interface ChatCategoryModelSchema {
 interface ChatNotificationTypeSchema {
 	readonly category?: number;
 	readonly enableTransferMobilePushNotification?: boolean;
+}
+interface ChatTimeSpanSchema {
+	readonly days?: number;
+	readonly hours?: number;
+	readonly minutes?: number;
 }
 interface ChatScriptSettingSchema {
 	readonly triggerScriptId?: string;
@@ -470,13 +535,19 @@ interface ChatGitHubCheckoutSettingSchema {
 	readonly branchName?: string;
 	readonly tagName?: string;
 }
+interface ChatVerifyActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface ChatModelRegistry {
 	Namespace: ChatNamespaceSchema;
 	Room: ChatRoomSchema;
 	Message: ChatMessageSchema;
 	Subscribe: ChatSubscribeSchema;
+	PostBan: ChatPostBanSchema;
 	CategoryModel: ChatCategoryModelSchema;
 	NotificationType: ChatNotificationTypeSchema;
+	TimeSpan: ChatTimeSpanSchema;
 	ScriptSetting: ChatScriptSettingSchema;
 	NotificationSetting: ChatNotificationSettingSchema;
 	MobileNotificationMessage: ChatMobileNotificationMessageSchema;
@@ -484,6 +555,7 @@ interface ChatModelRegistry {
 	TransactionSetting: ChatTransactionSettingSchema;
 	TransactionSettingV2: ChatTransactionSettingV2Schema;
 	GitHubCheckoutSetting: ChatGitHubCheckoutSettingSchema;
+	VerifyAction: ChatVerifyActionSchema;
 }
 interface DatastoreNamespaceSchema {
 	readonly name: string;
@@ -656,6 +728,10 @@ interface DictionaryTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface DictionaryAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface DictionaryModelRegistry {
 	Namespace: DictionaryNamespaceSchema;
 	EntryModel: DictionaryEntryModelSchema;
@@ -667,28 +743,7 @@ interface DictionaryModelRegistry {
 	LogSetting: DictionaryLogSettingSchema;
 	TransactionSetting: DictionaryTransactionSettingSchema;
 	TransactionSettingV2: DictionaryTransactionSettingV2Schema;
-}
-interface TransactionAcquireActionSchema {
-	readonly action: string;
-	readonly request: string;
-}
-interface TransactionConsumeActionSchema {
-	readonly action: string;
-	readonly request: string;
-}
-interface TransactionVerifyActionSchema {
-	readonly action: string;
-	readonly request: string;
-}
-interface TransactionConfigSchema {
-	readonly key: string;
-	readonly value?: string;
-}
-interface TransactionModelRegistry {
-	AcquireAction: TransactionAcquireActionSchema;
-	ConsumeAction: TransactionConsumeActionSchema;
-	VerifyAction: TransactionVerifyActionSchema;
-	Config: TransactionConfigSchema;
+	AcquireAction: DictionaryAcquireActionSchema;
 }
 interface DistributorNamespaceSchema {
 	readonly name: string;
@@ -1136,6 +1191,10 @@ interface EnhanceTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface EnhanceAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface EnhanceModelRegistry {
 	Namespace: EnhanceNamespaceSchema;
 	RateModel: EnhanceRateModelSchema;
@@ -1159,6 +1218,7 @@ interface EnhanceModelRegistry {
 	LogSetting: EnhanceLogSettingSchema;
 	TransactionSetting: EnhanceTransactionSettingSchema;
 	TransactionSettingV2: EnhanceTransactionSettingV2Schema;
+	AcquireAction: EnhanceAcquireActionSchema;
 }
 interface ExchangeNamespaceSchema {
 	readonly name: string;
@@ -1179,6 +1239,8 @@ interface ExchangeRateModelSchema {
 	readonly timingType?: string;
 	readonly lockTime?: number;
 	readonly acquireActions?: readonly TransactionAcquireActionSchema[];
+	readonly cancelMode?: string;
+	readonly cancelAcquireActions?: readonly TransactionAcquireActionSchema[];
 }
 interface ExchangeIncrementalRateModelSchema {
 	readonly name: string;
@@ -1200,6 +1262,7 @@ interface ExchangeAwaitSchema {
 	readonly count?: number;
 	readonly skipSeconds?: number;
 	readonly config?: readonly TransactionConfigSchema[];
+	readonly revertAcquireActions?: readonly TransactionAcquireActionSchema[];
 	readonly acquirableAt?: string;
 	readonly exchangedAt?: string;
 	readonly createdAt?: string;
@@ -1325,6 +1388,7 @@ interface ExperienceExperienceModelSchema {
 	readonly defaultRankCap: number;
 	readonly maxRankCap: number;
 	readonly rankThreshold: ExperienceThresholdSchema;
+	readonly levelSync?: ExperienceLevelSyncSettingSchema;
 	readonly acquireActionRates?: readonly ExperienceAcquireActionRateSchema[];
 }
 interface ExperienceThresholdSchema {
@@ -1337,6 +1401,12 @@ interface ExperienceAcquireActionRateSchema {
 	readonly rates?: readonly number[];
 	readonly bigRates?: readonly string[];
 }
+interface ExperienceLevelSyncSettingSchema {
+	readonly sourceCount: number;
+	readonly initialCapacity: number;
+	readonly maxCapacity: number;
+	readonly exceedRankCap?: string;
+}
 interface ExperienceStatusSchema {
 	readonly statusId: string;
 	readonly experienceName: string;
@@ -1345,7 +1415,19 @@ interface ExperienceStatusSchema {
 	readonly experienceValue?: number;
 	readonly rankValue?: number;
 	readonly rankCapValue: number;
+	readonly effectiveRankValue?: number;
 	readonly nextRankUpExperienceValue?: number;
+	readonly createdAt?: string;
+	readonly updatedAt?: string;
+	readonly revision?: number;
+}
+interface ExperienceLevelSyncSchema {
+	readonly levelSyncId: string;
+	readonly experienceName: string;
+	readonly userId: string;
+	readonly propertyIds?: readonly string[];
+	readonly capacity: number;
+	readonly syncRankValue?: number;
 	readonly createdAt?: string;
 	readonly updatedAt?: string;
 	readonly revision?: number;
@@ -1415,7 +1497,9 @@ interface ExperienceModelRegistry {
 	ExperienceModel: ExperienceExperienceModelSchema;
 	Threshold: ExperienceThresholdSchema;
 	AcquireActionRate: ExperienceAcquireActionRateSchema;
+	LevelSyncSetting: ExperienceLevelSyncSettingSchema;
 	Status: ExperienceStatusSchema;
+	LevelSync: ExperienceLevelSyncSchema;
 	VerifyActionResult: ExperienceVerifyActionResultSchema;
 	ConsumeActionResult: ExperienceConsumeActionResultSchema;
 	AcquireActionResult: ExperienceAcquireActionResultSchema;
@@ -1593,6 +1677,7 @@ interface FriendNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
 	readonly transactionSettingV2?: FriendTransactionSettingV2Schema;
+	readonly enableBlackListRestriction?: boolean;
 	readonly followScript?: FriendScriptSettingSchema;
 	readonly unfollowScript?: FriendScriptSettingSchema;
 	readonly sendRequestScript?: FriendScriptSettingSchema;
@@ -1953,6 +2038,8 @@ interface GuildNamespaceSchema {
 	readonly leaveGuildScript?: GuildScriptSettingSchema;
 	readonly changeRoleScript?: GuildScriptSettingSchema;
 	readonly deleteGuildScript?: GuildScriptSettingSchema;
+	readonly enableCollaborateChat?: string;
+	readonly collaborateChatNamespaceId?: string;
 	readonly logSetting?: GuildLogSettingSchema;
 }
 interface GuildGuildModelSchema {
@@ -2087,6 +2174,10 @@ interface GuildGitHubCheckoutSettingSchema {
 	readonly branchName?: string;
 	readonly tagName?: string;
 }
+interface GuildAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface GuildModelRegistry {
 	Namespace: GuildNamespaceSchema;
 	GuildModel: GuildGuildModelSchema;
@@ -2109,6 +2200,7 @@ interface GuildModelRegistry {
 	ScriptSetting: GuildScriptSettingSchema;
 	LogSetting: GuildLogSettingSchema;
 	GitHubCheckoutSetting: GuildGitHubCheckoutSettingSchema;
+	AcquireAction: GuildAcquireActionSchema;
 }
 interface IdleNamespaceSchema {
 	readonly name: string;
@@ -2253,6 +2345,7 @@ interface InboxGlobalMessageSchema {
 	readonly readAcquireActions?: readonly TransactionAcquireActionSchema[];
 	readonly expiresTimeSpan?: InboxTimeSpanSchema;
 	readonly messageReceptionPeriodEventId?: string;
+	readonly verifyActions?: readonly TransactionVerifyActionSchema[];
 }
 interface InboxReceivedSchema {
 	readonly receivedId: string;
@@ -2268,6 +2361,10 @@ interface InboxTimeSpanSchema {
 	readonly minutes?: number;
 }
 interface InboxAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
+interface InboxVerifyActionSchema {
 	readonly action: string;
 	readonly request: string;
 }
@@ -2350,6 +2447,7 @@ interface InboxModelRegistry {
 	Received: InboxReceivedSchema;
 	TimeSpan: InboxTimeSpanSchema;
 	AcquireAction: InboxAcquireActionSchema;
+	VerifyAction: InboxVerifyActionSchema;
 	Config: InboxConfigSchema;
 	VerifyActionResult: InboxVerifyActionResultSchema;
 	ConsumeActionResult: InboxConsumeActionResultSchema;
@@ -2511,6 +2609,10 @@ interface InventoryHeldCountSchema {
 	readonly itemName: string;
 	readonly count: number;
 }
+interface InventoryAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface InventoryModelRegistry {
 	Namespace: InventoryNamespaceSchema;
 	InventoryModel: InventoryInventoryModelSchema;
@@ -2534,6 +2636,7 @@ interface InventoryModelRegistry {
 	AcquireCount: InventoryAcquireCountSchema;
 	ConsumeCount: InventoryConsumeCountSchema;
 	HeldCount: InventoryHeldCountSchema;
+	AcquireAction: InventoryAcquireActionSchema;
 }
 interface LimitNamespaceSchema {
 	readonly name: string;
@@ -2595,6 +2698,10 @@ interface LimitLimitModelSchema {
 	readonly anchorTimestamp?: string;
 	readonly days?: number;
 }
+interface LimitAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface LimitModelRegistry {
 	Namespace: LimitNamespaceSchema;
 	Counter: LimitCounterSchema;
@@ -2604,6 +2711,7 @@ interface LimitModelRegistry {
 	TransactionSetting: LimitTransactionSettingSchema;
 	TransactionSettingV2: LimitTransactionSettingV2Schema;
 	LimitModel: LimitLimitModelSchema;
+	AcquireAction: LimitAcquireActionSchema;
 }
 interface LogNamespaceSchema {
 	readonly name: string;
@@ -2767,6 +2875,27 @@ interface LogMetricModelSchema {
 	readonly type: string;
 	readonly labels?: readonly string[];
 }
+interface LogResourceFlowNodeSchema {
+	readonly column: number;
+	readonly kind: string;
+	readonly key?: string;
+}
+interface LogResourceFlowLinkSchema {
+	readonly source: number;
+	readonly target: number;
+	readonly value: number;
+	readonly units: number;
+	readonly amount?: number;
+}
+interface LogResourceFlowPivotSchema {
+	readonly pivotType: string;
+	readonly key: string;
+	readonly units: number;
+}
+interface LogResourceFlowTriggerSchema {
+	readonly key: string;
+	readonly count: number;
+}
 interface LogInGameLogTagSchema {
 	readonly key: string;
 	readonly value: string;
@@ -2797,6 +2926,10 @@ interface LogModelRegistry {
 	TimeseriesValue: LogTimeseriesValueSchema;
 	Trace: LogTraceSchema;
 	MetricModel: LogMetricModelSchema;
+	ResourceFlowNode: LogResourceFlowNodeSchema;
+	ResourceFlowLink: LogResourceFlowLinkSchema;
+	ResourceFlowPivot: LogResourceFlowPivotSchema;
+	ResourceFlowTrigger: LogResourceFlowTriggerSchema;
 	InGameLogTag: LogInGameLogTagSchema;
 }
 interface LoginRewardNamespaceSchema {
@@ -3072,6 +3205,8 @@ interface MatchmakingNamespaceSchema {
 	readonly enableCollaborateSeasonRating?: string;
 	readonly collaborateSeasonRatingNamespaceId?: string;
 	readonly collaborateSeasonRatingTtl?: number;
+	readonly enableCollaborateChat?: string;
+	readonly collaborateChatNamespaceId?: string;
 	readonly changeRatingScript?: MatchmakingScriptSettingSchema;
 	readonly joinNotification?: MatchmakingNotificationSettingSchema;
 	readonly leaveNotification?: MatchmakingNotificationSettingSchema;
@@ -3331,6 +3466,10 @@ interface MissionScopedValueSchema {
 	readonly conditionName?: string;
 	readonly value?: number;
 }
+interface MissionCompletedMissionTaskSchema {
+	readonly missionGroupName: string;
+	readonly missionTaskName: string;
+}
 interface MissionTargetCounterModelSchema {
 	readonly counterName: string;
 	readonly scopeType?: string;
@@ -3421,6 +3560,7 @@ interface MissionModelRegistry {
 	MissionGroupModel: MissionMissionGroupModelSchema;
 	MissionTaskModel: MissionMissionTaskModelSchema;
 	ScopedValue: MissionScopedValueSchema;
+	CompletedMissionTask: MissionCompletedMissionTaskSchema;
 	TargetCounterModel: MissionTargetCounterModelSchema;
 	AcquireAction: MissionAcquireActionSchema;
 	ConsumeAction: MissionConsumeActionSchema;
@@ -3621,6 +3761,10 @@ interface Money2TransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface Money2AcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface Money2ModelRegistry {
 	Namespace: Money2NamespaceSchema;
 	Wallet: Money2WalletSchema;
@@ -3653,6 +3797,7 @@ interface Money2ModelRegistry {
 	LogSetting: Money2LogSettingSchema;
 	TransactionSetting: Money2TransactionSettingSchema;
 	TransactionSettingV2: Money2TransactionSettingV2Schema;
+	AcquireAction: Money2AcquireActionSchema;
 }
 interface NewsNamespaceSchema {
 	readonly name: string;
@@ -3767,6 +3912,7 @@ interface QuestQuestModelSchema {
 	readonly firstCompleteAcquireActions?: readonly TransactionAcquireActionSchema[];
 	readonly verifyActions?: readonly TransactionVerifyActionSchema[];
 	readonly consumeActions?: readonly TransactionConsumeActionSchema[];
+	readonly failedAcquireActionsMode?: string;
 	readonly failedAcquireActions?: readonly TransactionAcquireActionSchema[];
 	readonly premiseQuestNames?: readonly string[];
 }
@@ -4105,12 +4251,14 @@ interface RealtimeNamespaceSchema {
 	readonly serverSpec: string;
 	readonly syncSetting?: RealtimeSyncSettingSchema;
 	readonly stateMachineSetting?: RealtimeStateMachineSettingSchema;
+	readonly participantSetting?: RealtimeParticipantSettingSchema;
 	readonly createNotification?: RealtimeNotificationSettingSchema;
 	readonly logSetting?: RealtimeLogSettingSchema;
 }
 interface RealtimeRoomSchema {
 	readonly name: string;
 	readonly ipAddress?: string;
+	readonly hostName?: string;
 	readonly port?: number;
 	readonly encryptionKey?: string;
 	readonly notificationUserIds?: readonly string[];
@@ -4151,6 +4299,10 @@ interface RealtimeStateMachineSettingSchema {
 	readonly namespaceId: string;
 	readonly version?: number;
 }
+interface RealtimeParticipantSettingSchema {
+	readonly userId: string;
+	readonly scriptId: string;
+}
 interface RealtimeModelRegistry {
 	Namespace: RealtimeNamespaceSchema;
 	Room: RealtimeRoomSchema;
@@ -4161,6 +4313,7 @@ interface RealtimeModelRegistry {
 	TransactionSettingV2: RealtimeTransactionSettingV2Schema;
 	SyncSetting: RealtimeSyncSettingSchema;
 	StateMachineSetting: RealtimeStateMachineSettingSchema;
+	ParticipantSetting: RealtimeParticipantSettingSchema;
 }
 interface ScheduleNamespaceSchema {
 	readonly name: string;
@@ -4231,6 +4384,10 @@ interface ScheduleTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface ScheduleAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface ScheduleModelRegistry {
 	Namespace: ScheduleNamespaceSchema;
 	Trigger: ScheduleTriggerSchema;
@@ -4241,6 +4398,7 @@ interface ScheduleModelRegistry {
 	LogSetting: ScheduleLogSettingSchema;
 	TransactionSetting: ScheduleTransactionSettingSchema;
 	TransactionSettingV2: ScheduleTransactionSettingV2Schema;
+	AcquireAction: ScheduleAcquireActionSchema;
 }
 interface ScriptNamespaceSchema {
 	readonly name: string;
@@ -4472,6 +4630,7 @@ interface SeasonRatingModelRegistry {
 interface SerialKeyNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
+	readonly lockoutSetting?: SerialKeyLockoutSettingSchema;
 	readonly transactionSettingV2?: SerialKeyTransactionSettingV2Schema;
 	readonly logSetting?: SerialKeyLogSettingSchema;
 }
@@ -4490,10 +4649,19 @@ interface SerialKeySerialKeySchema {
 	readonly usedUserId?: string;
 	readonly usedAt?: string;
 }
+interface SerialKeyAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface SerialKeyCampaignModelSchema {
 	readonly name: string;
 	readonly metadata?: string;
 	readonly enableCampaignCode?: boolean;
+}
+interface SerialKeyLockoutSettingSchema {
+	readonly maxFailedAttempts: number;
+	readonly countingPeriodMinutes: number;
+	readonly lockoutMinutes: number;
 }
 interface SerialKeyLogSettingSchema {
 	readonly loggingNamespaceId: string;
@@ -4525,7 +4693,9 @@ interface SerialKeyModelRegistry {
 	Namespace: SerialKeyNamespaceSchema;
 	IssueJob: SerialKeyIssueJobSchema;
 	SerialKey: SerialKeySerialKeySchema;
+	AcquireAction: SerialKeyAcquireActionSchema;
 	CampaignModel: SerialKeyCampaignModelSchema;
+	LockoutSetting: SerialKeyLockoutSettingSchema;
 	LogSetting: SerialKeyLogSettingSchema;
 	TransactionSetting: SerialKeyTransactionSettingSchema;
 	TransactionSettingV2: SerialKeyTransactionSettingV2Schema;
@@ -4896,6 +5066,10 @@ interface StaminaTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface StaminaAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface StaminaModelRegistry {
 	Namespace: StaminaNamespaceSchema;
 	StaminaModel: StaminaStaminaModelSchema;
@@ -4908,6 +5082,7 @@ interface StaminaModelRegistry {
 	ScriptSetting: StaminaScriptSettingSchema;
 	TransactionSetting: StaminaTransactionSettingSchema;
 	TransactionSettingV2: StaminaTransactionSettingV2Schema;
+	AcquireAction: StaminaAcquireActionSchema;
 }
 interface StateMachineNamespaceSchema {
 	readonly name: string;
@@ -4918,6 +5093,7 @@ interface StateMachineNamespaceSchema {
 	readonly passScript?: StateMachineScriptSettingSchema;
 	readonly errorScript?: StateMachineScriptSettingSchema;
 	readonly lowestStateMachineVersion?: string;
+	readonly allowDeleteStatus?: boolean;
 	readonly logSetting?: StateMachineLogSettingSchema;
 }
 interface StateMachineStatusSchema {
@@ -6392,6 +6568,10 @@ export declare const GS2: {
 			readonly service: "account";
 			readonly modelName: "OpenIdConnectSetting";
 		};
+		readonly IssuedCodeSetting: {
+			readonly service: "account";
+			readonly modelName: "IssuedCodeSetting";
+		};
 		readonly ScopeValue: {
 			readonly service: "account";
 			readonly modelName: "ScopeValue";
@@ -6415,6 +6595,10 @@ export declare const GS2: {
 		readonly LogSetting: {
 			readonly service: "account";
 			readonly modelName: "LogSetting";
+		};
+		readonly AccountDeletionSetting: {
+			readonly service: "account";
+			readonly modelName: "AccountDeletionSetting";
 		};
 		readonly TransactionSetting: {
 			readonly service: "account";
@@ -6469,6 +6653,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "adReward";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "adReward";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly auth: {
@@ -6540,6 +6728,10 @@ export declare const GS2: {
 			readonly service: "chat";
 			readonly modelName: "Subscribe";
 		};
+		readonly PostBan: {
+			readonly service: "chat";
+			readonly modelName: "PostBan";
+		};
 		readonly CategoryModel: {
 			readonly service: "chat";
 			readonly modelName: "CategoryModel";
@@ -6547,6 +6739,10 @@ export declare const GS2: {
 		readonly NotificationType: {
 			readonly service: "chat";
 			readonly modelName: "NotificationType";
+		};
+		readonly TimeSpan: {
+			readonly service: "chat";
+			readonly modelName: "TimeSpan";
 		};
 		readonly ScriptSetting: {
 			readonly service: "chat";
@@ -6575,6 +6771,10 @@ export declare const GS2: {
 		readonly GitHubCheckoutSetting: {
 			readonly service: "chat";
 			readonly modelName: "GitHubCheckoutSetting";
+		};
+		readonly VerifyAction: {
+			readonly service: "chat";
+			readonly modelName: "VerifyAction";
 		};
 	};
 	readonly datastore: {
@@ -6677,6 +6877,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "dictionary";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "dictionary";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly distributor: {
@@ -6936,6 +7140,10 @@ export declare const GS2: {
 			readonly service: "enhance";
 			readonly modelName: "TransactionSettingV2";
 		};
+		readonly AcquireAction: {
+			readonly service: "enhance";
+			readonly modelName: "AcquireAction";
+		};
 	};
 	readonly exchange: {
 		readonly Namespace: {
@@ -7032,9 +7240,17 @@ export declare const GS2: {
 			readonly service: "experience";
 			readonly modelName: "AcquireActionRate";
 		};
+		readonly LevelSyncSetting: {
+			readonly service: "experience";
+			readonly modelName: "LevelSyncSetting";
+		};
 		readonly Status: {
 			readonly service: "experience";
 			readonly modelName: "Status";
+		};
+		readonly LevelSync: {
+			readonly service: "experience";
+			readonly modelName: "LevelSync";
 		};
 		readonly VerifyActionResult: {
 			readonly service: "experience";
@@ -7426,6 +7642,10 @@ export declare const GS2: {
 			readonly service: "guild";
 			readonly modelName: "GitHubCheckoutSetting";
 		};
+		readonly AcquireAction: {
+			readonly service: "guild";
+			readonly modelName: "AcquireAction";
+		};
 	};
 	readonly idle: {
 		readonly Namespace: {
@@ -7513,6 +7733,10 @@ export declare const GS2: {
 		readonly AcquireAction: {
 			readonly service: "inbox";
 			readonly modelName: "AcquireAction";
+		};
+		readonly VerifyAction: {
+			readonly service: "inbox";
+			readonly modelName: "VerifyAction";
 		};
 		readonly Config: {
 			readonly service: "inbox";
@@ -7652,6 +7876,10 @@ export declare const GS2: {
 			readonly service: "inventory";
 			readonly modelName: "HeldCount";
 		};
+		readonly AcquireAction: {
+			readonly service: "inventory";
+			readonly modelName: "AcquireAction";
+		};
 	};
 	readonly limit: {
 		readonly Namespace: {
@@ -7685,6 +7913,10 @@ export declare const GS2: {
 		readonly LimitModel: {
 			readonly service: "limit";
 			readonly modelName: "LimitModel";
+		};
+		readonly AcquireAction: {
+			readonly service: "limit";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly log: {
@@ -7787,6 +8019,22 @@ export declare const GS2: {
 		readonly MetricModel: {
 			readonly service: "log";
 			readonly modelName: "MetricModel";
+		};
+		readonly ResourceFlowNode: {
+			readonly service: "log";
+			readonly modelName: "ResourceFlowNode";
+		};
+		readonly ResourceFlowLink: {
+			readonly service: "log";
+			readonly modelName: "ResourceFlowLink";
+		};
+		readonly ResourceFlowPivot: {
+			readonly service: "log";
+			readonly modelName: "ResourceFlowPivot";
+		};
+		readonly ResourceFlowTrigger: {
+			readonly service: "log";
+			readonly modelName: "ResourceFlowTrigger";
 		};
 		readonly InGameLogTag: {
 			readonly service: "log";
@@ -8080,6 +8328,10 @@ export declare const GS2: {
 			readonly service: "mission";
 			readonly modelName: "ScopedValue";
 		};
+		readonly CompletedMissionTask: {
+			readonly service: "mission";
+			readonly modelName: "CompletedMissionTask";
+		};
 		readonly TargetCounterModel: {
 			readonly service: "mission";
 			readonly modelName: "TargetCounterModel";
@@ -8261,6 +8513,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "money2";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "money2";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly news: {
@@ -8522,6 +8778,10 @@ export declare const GS2: {
 			readonly service: "realtime";
 			readonly modelName: "StateMachineSetting";
 		};
+		readonly ParticipantSetting: {
+			readonly service: "realtime";
+			readonly modelName: "ParticipantSetting";
+		};
 	};
 	readonly schedule: {
 		readonly Namespace: {
@@ -8559,6 +8819,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "schedule";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "schedule";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly script: {
@@ -8714,9 +8978,17 @@ export declare const GS2: {
 			readonly service: "serialKey";
 			readonly modelName: "SerialKey";
 		};
+		readonly AcquireAction: {
+			readonly service: "serialKey";
+			readonly modelName: "AcquireAction";
+		};
 		readonly CampaignModel: {
 			readonly service: "serialKey";
 			readonly modelName: "CampaignModel";
+		};
+		readonly LockoutSetting: {
+			readonly service: "serialKey";
+			readonly modelName: "LockoutSetting";
 		};
 		readonly LogSetting: {
 			readonly service: "serialKey";
@@ -8939,6 +9211,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "stamina";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "stamina";
+			readonly modelName: "AcquireAction";
 		};
 	};
 	readonly stateMachine: {
