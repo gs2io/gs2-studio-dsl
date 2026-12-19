@@ -5214,6 +5214,8 @@ interface VersionNamespaceSchema {
 	readonly description?: string;
 	readonly transactionSettingV2?: VersionTransactionSettingV2Schema;
 	readonly assumeUserId: string;
+	readonly enforceOnAllRequests?: boolean;
+	readonly enforcementExemptSecurityPolicyId?: string;
 	readonly acceptVersionScript?: VersionScriptSettingSchema;
 	readonly checkVersionTriggerScriptId?: string;
 	readonly logSetting?: VersionLogSettingSchema;
@@ -5231,6 +5233,13 @@ interface VersionVersionModelSchema {
 	readonly signatureKeyId?: string;
 	readonly approveRequirement?: string;
 }
+interface VersionMaintenanceModelSchema {
+	readonly name: string;
+	readonly metadata?: string;
+	readonly scheduleEventId: string;
+	readonly denySecurityPolicyId?: string;
+	readonly allowUserIds?: readonly string[];
+}
 interface VersionAcceptVersionSchema {
 	readonly acceptVersionId: string;
 	readonly versionName: string;
@@ -5244,6 +5253,12 @@ interface VersionAcceptVersionSchema {
 interface VersionStatusSchema {
 	readonly versionModel: VersionVersionModelSchema;
 	readonly currentVersion?: VersionVersionSchema;
+}
+interface VersionMaintenanceSchema {
+	readonly name: string;
+	readonly metadata?: string;
+	readonly stopsAllApis: boolean;
+	readonly endAt?: string;
 }
 interface VersionTargetVersionSchema {
 	readonly versionName: string;
@@ -5303,8 +5318,10 @@ interface VersionScheduleVersionSchema {
 interface VersionModelRegistry {
 	Namespace: VersionNamespaceSchema;
 	VersionModel: VersionVersionModelSchema;
+	MaintenanceModel: VersionMaintenanceModelSchema;
 	AcceptVersion: VersionAcceptVersionSchema;
 	Status: VersionStatusSchema;
+	Maintenance: VersionMaintenanceSchema;
 	TargetVersion: VersionTargetVersionSchema;
 	SignTargetVersion: VersionSignTargetVersionSchema;
 	ScriptSetting: VersionScriptSettingSchema;
@@ -9314,6 +9331,10 @@ export declare const GS2: {
 			readonly service: "version";
 			readonly modelName: "VersionModel";
 		};
+		readonly MaintenanceModel: {
+			readonly service: "version";
+			readonly modelName: "MaintenanceModel";
+		};
 		readonly AcceptVersion: {
 			readonly service: "version";
 			readonly modelName: "AcceptVersion";
@@ -9321,6 +9342,10 @@ export declare const GS2: {
 		readonly Status: {
 			readonly service: "version";
 			readonly modelName: "Status";
+		};
+		readonly Maintenance: {
+			readonly service: "version";
+			readonly modelName: "Maintenance";
 		};
 		readonly TargetVersion: {
 			readonly service: "version";
