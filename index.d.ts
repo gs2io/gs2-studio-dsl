@@ -5134,6 +5134,10 @@ interface StateMachineTransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface StateMachineAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
 interface StateMachineEventSchema {
 	readonly eventType: string;
 	readonly changeStateEvent?: StateMachineChangeStateEventSchema;
@@ -5197,6 +5201,7 @@ interface StateMachineModelRegistry {
 	Variable: StateMachineVariableSchema;
 	TransactionSetting: StateMachineTransactionSettingSchema;
 	TransactionSettingV2: StateMachineTransactionSettingV2Schema;
+	AcquireAction: StateMachineAcquireActionSchema;
 	Event: StateMachineEventSchema;
 	ChangeStateEvent: StateMachineChangeStateEventSchema;
 	EmitEvent: StateMachineEmitEventSchema;
@@ -9258,6 +9263,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "stateMachine";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly AcquireAction: {
+			readonly service: "stateMachine";
+			readonly modelName: "AcquireAction";
 		};
 		readonly Event: {
 			readonly service: "stateMachine";
