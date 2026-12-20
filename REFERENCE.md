@@ -23,17 +23,18 @@ If you are an LLM coding agent, read [LLM.md](LLM.md) first.
 11. [Master data resources](#master-data-resources)
 12. [User data resources](#user-data-resources)
 13. [Bindings](#bindings)
-14. [Action programs and arguments](#action-programs-and-arguments)
-15. [Action transforms](#action-transforms)
-16. [Delegated actions](#delegated-actions)
-17. [UI components](#ui-components)
-18. [Code templates](#code-templates)
-19. [Usage notes](#usage-notes)
-20. [Dependencies](#dependencies)
-21. [The id ledger](#the-id-ledger)
-22. [Building with dsl build](#building-with-dsl-build)
-23. [Validation error kinds](#validation-error-kinds)
-24. [Exported types](#exported-types)
+14. [GS2-Script (Lua)](#gs2-script-lua)
+15. [Action programs and arguments](#action-programs-and-arguments)
+16. [Action transforms](#action-transforms)
+17. [Delegated actions](#delegated-actions)
+18. [UI components](#ui-components)
+19. [Code templates](#code-templates)
+20. [Usage notes](#usage-notes)
+21. [Dependencies](#dependencies)
+22. [The id ledger](#the-id-ledger)
+23. [Building with dsl build](#building-with-dsl-build)
+24. [Validation error kinds](#validation-error-kinds)
+25. [Exported types](#exported-types)
 
 ## Concepts
 
@@ -1041,6 +1042,316 @@ masterDataResources: [
     children: [GiftBoxRateModel],
   }),
 ],
+```
+
+## GS2-Script (Lua)
+
+A GS2-Script script is a master data resource of `GS2.script.Script` under a `GS2.script.Namespace`. Another namespace
+runs it through a script setting, such as an exchange namespace's `exchangeScript` or an inventory namespace's
+`acquireScript` (`scriptSetting({ triggerScriptId: scriptGrn(namespaceName, scriptName) })`), or an action runs it
+(`Gs2Script:InvokeScript`). Its `script` is the Lua text, bound with `Bind.static`. Write the Lua in `.lua` files, import
+them with `?raw`, and put each script together with `luaScript`, which writes the names and values the DSL owns into the
+script as constants, so that the Lua and the resources it names cannot drift apart:
+
+```ts
+import {
+  Bind,
+  defineMasterDataResource,
+  definePackage,
+  luaScript,
+  scriptGrn,
+  scriptSetting,
+  transactionSettingV2,
+} from "gs2-studio-dsl";
+import { GS2 } from "gs2-studio-dsl/gs2";
+
+import guardsLua from "./scripts/guards.lua?raw";
+import keepOneCardLua from "./scripts/keep-one-card.lua?raw";
+import useDrinkLua from "./scripts/use-drink.lua?raw";
+```
+
+```ts
+// The scripts read these names from the constants luaScript writes, so the Lua and the resources cannot drift apart.
+const SCRIPT_NAMESPACE = "GuardScript";
+const USE_DRINK = "UseDrink";
+const KEEP_ONE_CARD = "KeepOneCard";
+const LOCK_NAMESPACE = "GuardLock";
+const DRINK_RATE = "drink";
+
+const useDrinkScript = luaScript({
+  constants: {
+    DRINK_RATE,
+    LOCK_NAMESPACE,
+    LOCK_SECONDS: 10,
+    STAMINA: { namespaceName: "Energy", staminaName: "stamina" },
+  },
+  libs: [guardsLua],
+  body: useDrinkLua,
+});
+
+const keepOneCardScript = luaScript({
+  constants: {
+    PIECES: { namespaceName: "Cards", inventoryName: "CardPiece" },
+    PIECES_PER_CARD: 10,
+  },
+  body: keepOneCardLua,
+});
+```
+
+The scripts' namespace has `transactionSettingV2()`, and so does each namespace whose script setting runs a script that
+writes data: the actions a script issues with `transaction.execute` then run in a transaction GS2 starts with the script,
+committed with the request that ran it, and their results come back to the client (`scriptTransactionResults`), whose GS2
+SDK applies them to its cache. The whole package: the scripts' namespace, a GS2-Lock namespace for their mutexes, and the
+namespaces that run the scripts:
+
+```ts
+export const exampleScriptGuards = definePackage({
+  id: "example-script-guards",
+  version: "0.0.1",
+  masterDataResources: [
+    // The scripts' namespace commits what a script's transaction.execute issues with the request that runs the script.
+    defineMasterDataResource({
+      model: GS2.script.Namespace,
+      bindings: {
+        name: Bind.static(SCRIPT_NAMESPACE),
+        ...Bind.nulls("logSetting"),
+        transactionSettingV2: transactionSettingV2(),
+      },
+      children: [
+        defineMasterDataResource({
+          model: GS2.script.Script,
+          bindings: {
+            name: Bind.static(USE_DRINK),
+            description: Bind.static(
+              "Uses a drink one at a time, while the stamina is below its maximum."
+            ),
+            script: Bind.static(useDrinkScript),
+            // Names go back to GS2 as read; a numeric-looking one must stay a string.
+            disableStringNumberToNumber: Bind.static(true),
+          },
+        }),
+        defineMasterDataResource({
+          model: GS2.script.Script,
+          bindings: {
+            name: Bind.static(KEEP_ONE_CARD),
+            description: Bind.static(
+              "Keeps one card of each kind and turns the others into pieces."
+            ),
+            script: Bind.static(keepOneCardScript),
+            disableStringNumberToNumber: Bind.static(true),
+          },
+        }),
+      ],
+    }),
+    defineMasterDataResource({
+      model: GS2.lock.Namespace,
+      bindings: { name: Bind.static(LOCK_NAMESPACE), logSetting: Bind.null() },
+    }),
+    // GS2 runs the exchange script before the exchange of each rate model here, the snack's as well.
+    defineMasterDataResource({
+      model: GS2.exchange.Namespace,
+      bindings: {
+        name: Bind.static("DrinkShop"),
+        exchangeScript: scriptSetting({ triggerScriptId: scriptGrn(SCRIPT_NAMESPACE, USE_DRINK) }),
+        ...Bind.nulls("acquireAwaitScript", "incrementalExchangeScript", "logSetting"),
+        transactionSettingV2: transactionSettingV2(),
+      },
+      children: [DRINK_RATE, "snack"].map(name =>
+        defineMasterDataResource({
+          model: GS2.exchange.RateModel,
+          bindings: { name: Bind.static(name), timingType: Bind.static("immediate") },
+        })
+      ),
+    }),
+    defineMasterDataResource({
+      model: GS2.inventory.Namespace,
+      bindings: {
+        name: Bind.static("Cards"),
+        acquireScript: scriptSetting({
+          triggerScriptId: scriptGrn(SCRIPT_NAMESPACE, KEEP_ONE_CARD),
+        }),
+        ...Bind.nulls(
+          "consumeScript",
+          "overflowScript",
+          "simpleItemAcquireScript",
+          "simpleItemConsumeScript",
+          "bigItemAcquireScript",
+          "bigItemConsumeScript",
+          "logSetting"
+        ),
+        // The cards and the pieces the acquire script adds commit together.
+        transactionSettingV2: transactionSettingV2(),
+      },
+    }),
+  ],
+});
+```
+
+### Lua helpers
+
+| Function | Returns |
+| --- | --- |
+| `luaLiteral(value)` | `value` (a `LuaValue`: a string, a finite number, a boolean, `null`, a list or a plain object of these) as a Lua literal: a string in single quotes with quotes, backslashes and control characters escaped (`\n`, `\r`, `\t`, other control characters as three-digit decimal escapes); a number; `true` / `false`; `nil`; a table, `{ 'a', 'b' }` for a list and `{ name = 'a' }` for an object, whose keys that are not Lua names (reserved words such as `end` and `goto` included) are written `['key'] = ...`. A table stays on one line up to 80 characters, and otherwise takes one entry per line. It throws, while the DSL evaluates, on `undefined`, a number that is not finite, `null` in a list (`ipairs` and `#` stop at a `nil`), an object that is not plain (a `Date`, a `Map`, a class instance), a table that contains itself, and a lone UTF-16 surrogate. |
+| `luaScript({ constants?, libs?, body, replace? })` | The script: a `local <name> = <luaLiteral(value)>` line for each entry of `constants`, in order, then each of `libs` and then `body`, joined with line breaks. `replace` maps a marker to Lua text (write a value with `luaLiteral`); each marker must occur exactly once in the libs and the body together, and is replaced where it occurs. It throws on a constant name that is no Lua name, a marker that occurs another number of times or overlaps another, and a part that is not text. |
+
+`luaScript` puts the libs and the body in one chunk, so a lib's `local function` is visible to the body. A lib comes after
+the constants and reads them as the body does. Prefer constants to markers: a marker is for Lua text the DSL computes
+whole, such as table entries.
+
+### What dsl build and project check check
+
+`dsl build` (and `materialize` of a package) refuses a package whose `GS2.script.Script` has a static `script` that
+GS2-Script would not load, with the problem kind `luaScriptSyntax`: the script's name, the line and column, the reason, and
+the line itself. Lines count in the script as deployed: the constants, the libs and the body that `luaScript` put
+together. `project check` reports the same as an `[error]` for every script a package's deploy template sends, whichever
+package, overlay or binding writes it. Both read the script as GS2-Script does: Lua 5.1 with the `goto` statement and
+labels of Lua 5.2 (gopher-lua 1.1.1), where `goto` is a reserved word. Later Lua syntax (`//`, bit operators, `<const>`)
+does not load, and a string escape Lua 5.1 lacks stands for its character: `'\x41'` is `x41`, not `A`. They also refuse
+what GS2-Script's compiler refuses before the script runs: `break` outside a loop, and `...` outside a function that takes
+`...`. Whether a `goto` reaches
+a visible label, and the compiler's limits (such as 200 locals in a function), are left to GS2, which refuses such a
+script when a request first runs it.
+
+### The script's environment
+
+GS2-Script gives a script these globals:
+
+| Global | Is |
+| --- | --- |
+| `args` | The request's values, decoded from JSON: for an exchange script `args.userId`, `args.rateModel`, `args.count` and `args.config`; for an acquire script `args.userId`, `args.namespace`, `args.inventory`, `args.acquireItemName`, `args.acquireCount` and `args.itemSets` (left out when the player holds none of the item). `args.config` is a list of `{ key, value }` entries, in the order the client sent them: look an entry up with `ipairs`, not as `args.config.<key>`. Unless the script's `disableStringNumberToNumber` is `true`, a string in `args` that looks like a number becomes a number; set it to `true` when names and ids go back to GS2. |
+| `result` | What the script returns, set as a global (a top-level `return` ends the script). Its fields depend on what runs the script: for an exchange script `{ permit }` (`rate` multiplies the exchange's acquire actions; leave it out), for an acquire script `{ permit, overrideAcquireCount? }` (the number of items GS2 adds instead of the requested count). |
+| `gs2('<service>')` | The GS2 API of a service, whose methods are the API's names in snake case (`lock_by_user_id` of `gs2('lock')`): each takes a request table with the API's fields and returns `{ isError, statusCode, errorMessage, result }`. Check `isError` before you read `result`. |
+| `transaction.execute({ verifyActions?, consumeActions?, acquireActions? })` | Adds actions to the transaction GS2 starts for the script. Build each action with `transaction.service('<service>').<verify|consume|acquire>.<method>({ ... })`. GS2 starts the transaction only when it has consume or acquire actions: verify actions alone are dropped, so a script that only checks reads the data itself and decides `permit`. |
+| `fail(status, message)` | Ends the script and fails the request with `status`: `'BadRequest'` / `400`, `'Unauthorized'` / `401`, `'NotFound'` / `404`, `'Conflict'` / `409`, `'BadGateway'` / `502`, `'ServiceUnavailable'` / `503`; any other status is 500. |
+| `util` | `util.json_to_table(text, disableStringNumberToNumber?)`, `util.table_to_json(table)`, `util.uuid()`, `util.split(text, separator)` and `util.random()`, each returning `{ isError, statusCode, errorMessage, result }`: the value is `result` (`util.uuid().result`). |
+| `os.time()`, `os.date(...)`, `string`, `table`, `math` | As in Lua 5.1, except `os.time()`: it returns the seconds of GS2's clock for the request (its time offset included) and takes no date, so `os.time({ ... })` returns the current time as well. |
+| `print(value)` | Writes one value to the script's output, which GS2 returns with the script's result; further arguments are ignored. |
+
+`error`, `assert`, `pcall`, `xpcall`, `select`, `unpack`, `require`, `loadstring`, `dofile`, `loadfile`, `setfenv`,
+`getfenv` and `module` are `nil`, and so are `os.execute`, `os.exit`, `os.getenv`, `os.remove` and `os.rename`: end a
+script with `fail(...)`. A request whose master data GS2-Distributor fixes at a time runs the version of each script
+deployed before that time.
+
+### Writing a script
+
+- A script a namespace runs before an action runs before that action on every model of the namespace: an exchange
+  script before the exchange of every rate model, a showcase's buy script before every display item. Let the others
+  through first (`if args.rateModel.name ~= DRINK_RATE then return true end` in a function that decides `permit`).
+- Tell a refusal from a failure. `permit = false` tells the game the request is not allowed, and retrying it does not
+  help. When a read the decision needs fails (an error other than the 404 that means "none"), end with
+  `fail(response.statusCode, response.errorMessage)`, so that the game gets the failure and may try again.
+- Change the player's own data that the game shows (items, currency, stamina) with `transaction.execute`: the client's
+  SDK learns only of the actions the script's transaction ran. A direct write through `gs2(...)` (a GS2-Lock mutex, a
+  write whose result the script branches on, another player's data) does not reach the client's cache; the game sees it
+  when it reads again.
+- Take a GS2-Lock mutex (`gs2('lock').lock_by_user_id`, with `util.uuid().result` as its `transactionId` and a `ttl` in
+  seconds) when two requests of one player at once would both pass a check that only one should: GS2 returns 409
+  while another request holds it. Keep it only when the script permits: the action writes after the script returns,
+  so let the `ttl` end the mutex. On every other path, a refusal or a `fail`, release it first
+  (`gs2('lock').unlock_by_user_id` with the same `transactionId`), or it refuses the player's next request until it
+  expires. Make the lock namespace in the package (`defineMasterDataResource({ model: GS2.lock.Namespace, ... })`).
+- A Lua table without entries cannot tell a list from an object: leave an empty list out of a request or a result.
+
+```lua
+-- Shared by the scripts of the package, after the constants luaScript puts before it.
+
+-- Takes the player's mutex `property_id` for LOCK_SECONDS. Returns the mutex, or nil when another request of the player
+-- holds it. A script that permits leaves it to expire: the action writes after the script returns.
+local function lock(user_id, property_id)
+    local mutex = {
+        namespaceName = LOCK_NAMESPACE,
+        propertyId = property_id,
+        userId = user_id,
+        transactionId = util.uuid().result,
+    }
+    local locked = gs2('lock').lock_by_user_id({
+        namespaceName = mutex.namespaceName,
+        propertyId = mutex.propertyId,
+        userId = mutex.userId,
+        transactionId = mutex.transactionId,
+        ttl = LOCK_SECONDS,
+    })
+    if not locked.isError then
+        return mutex
+    end
+    if locked.statusCode == 409 then
+        return nil
+    end
+    fail(locked.statusCode, locked.errorMessage)
+end
+
+-- A script that does not permit releases the mutex, which would otherwise refuse the player's next request until it expires.
+local function unlock(mutex)
+    gs2('lock').unlock_by_user_id(mutex)
+end
+```
+
+```lua
+-- exchangeScript of the drink shop. GS2 runs it before the exchange of every rate model of the namespace, so it lets every
+-- rate model but the drink through. A player uses one drink at a time, and only while the stamina is below its maximum.
+
+local function permitted()
+    if args.rateModel.name ~= DRINK_RATE then
+        return true
+    end
+    if args.count ~= 1 then
+        return false
+    end
+    local mutex = lock(args.userId, DRINK_RATE)
+    if mutex == nil then
+        return false
+    end
+    -- GS2-Stamina makes a player's stamina when it is first read, so any error is a failure to read it: fail, so that the
+    -- client gets a failure it may retry instead of a refusal (permit = false) it must not.
+    local read = gs2('stamina').get_stamina_by_user_id({
+        namespaceName = STAMINA.namespaceName,
+        staminaName = STAMINA.staminaName,
+        userId = args.userId,
+    })
+    if read.isError then
+        unlock(mutex)
+        fail(read.statusCode, read.errorMessage)
+    end
+    if read.result.item.value >= read.result.item.maxValue then
+        unlock(mutex)
+        return false
+    end
+    return true
+end
+
+-- Only permit: a rate in the result would multiply what the drink gives.
+result = { permit = permitted() }
+```
+
+```lua
+-- acquireScript of the card inventory. GS2 runs it before it adds cards to a player's inventory. A player keeps one card of
+-- each kind; every other card of the acquisition becomes PIECES_PER_CARD pieces of its kind.
+
+local owned = false
+-- GS2 leaves itemSets out when the player holds none of the kind.
+for _, item_set in ipairs(args.itemSets or {}) do
+    if item_set.itemName == args.acquireItemName and item_set.count > 0 then
+        owned = true
+    end
+end
+local keep = owned and 0 or 1
+local duplicates = args.acquireCount - keep
+if duplicates > 0 then
+    -- transaction.execute, not a direct gs2() call: the pieces join the transaction GS2 starts for the script, which
+    -- commits with the acquisition, and the client's SDK applies its results to its cache.
+    transaction.execute({
+        acquireActions = {
+            transaction.service('inventory').acquire.acquire_simple_items_by_user_id({
+                namespaceName = PIECES.namespaceName,
+                inventoryName = PIECES.inventoryName,
+                userId = args.userId,
+                acquireCounts = { { itemName = args.acquireItemName, count = duplicates * PIECES_PER_CARD } },
+            }),
+        },
+    })
+end
+-- GS2 adds this many cards instead of the acquireCount the request asked for.
+result = { permit = true, overrideAcquireCount = keep }
 ```
 
 ## Action programs and arguments
@@ -2169,7 +2480,7 @@ packages declare is in the project once. The build writes the ledger (when it ch
 | --- | --- | --- |
 | `CLI_DSL_LOAD_FAILED` | An import is refused, the syntax cannot be stripped, a type was imported as a value, a `dependencyPackage` lookup or another DSL call threw. The message names the file and position. | Fix the import or the call it names. |
 | `CLI_DSL_EXPORT_INVALID` | The entry does not export exactly one `definePackage({...})` or `.build()` result. | Export one package definition or built package. |
-| `CLI_DSL_PACKAGE_INVALID` | The DSL validators refused the package; each problem is printed as JSON, for example `{"kind":"duplicatePropertyName","typeName":"Item","propertyName":"count"}`, except `restoreFailure`, which is printed as its plain message. | Fix the declaration the `kind` names (see [Validation error kinds](#validation-error-kinds)). |
+| `CLI_DSL_PACKAGE_INVALID` | The DSL validators refused the package; each problem is printed as JSON, for example `{"kind":"duplicatePropertyName","typeName":"Item","propertyName":"count"}`, except `restoreFailure`, which is printed as its plain message, and `luaScriptSyntax`, a sentence that names the script, the line and the reason. | Fix the declaration the `kind` names (see [Validation error kinds](#validation-error-kinds)). |
 | `CLI_DSL_PACKAGE_ID_TAKEN` | The package id is a dependency installed in the project. | Use another id. |
 | `CLI_DSL_DEPENDENCY_NOT_INSTALLED` | A declared dependency is not in the project. | For a package authored in the project, build it with `dsl build` first; for another package, add it in GS2 Studio. |
 | `CLI_DSL_DEPENDENCY_SPEC_MISMATCH` | The spec of an installed package names another source than the one the project installed it from, such as `*`. | Declare it with the spec the message prints. |
@@ -2191,6 +2502,7 @@ warnings` when there is none (`--json`: `diagnostics` is `[]`):
 | --- | --- |
 | `[warning] <dependency> / <Type>::id: ... No master data is registered for domain model "<Type>", so <resource> resource cannot be expanded.` | The dependency's GS2 resource needs rows of `<Type>` from the project. Add them with `instance(dep.type("<Type>"), id, values)`, with a value for each property `types.<Type>.propertyDetails` of the surface lists as `requirement: "always"`, except `id` (the row id), `userData` properties and action lists, and for each `conditional` one with `requiredWhenMet: true` unless the row's values rule out its `condition`. The line's remedy names that call and that surface key with the type's name; it keeps `<Type>` when the warning names an inline schema or an unresolved type rather than a type `dep.type()` takes. An inline schema's rows are elements of the host type's list property (`dep.inlineElements(...)`). |
 | `... is a dependency whose own definitions the DSL cannot change, so the findings in them are fixed through the dependency that brings it in: ...` | A defect in the dependency's own definitions, said once for the package; a finding about rows, which the DSL adds or overrides, is not among them. Remove the dependency the message names from the DSL when the package does not need it; the update or removal the message leaves to the project's owner is made in GS2 Studio. |
+| `[error] <package>: GS2-Script would not load the script "<namespace>/<name>" ...: line <n>, column <n>: ...` | A script of a package that GS2-Script would not load ([GS2-Script (Lua)](#gs2-script-lua)). Fix the Lua where the package writes it; for a dependency's script, tell the user. |
 | `[error] ... the required arguments (...) of action transform "..." have no value for row "..."` | A transform argument reads a property the row has no value for. Give every row the value, also the dependency's rows (`overlayInstance`). |
 | A line about another package that this DSL does not change | Leave it; tell the user about it instead of building again. |
 | Any other line | Fix the DSL as the message says. Messages written for the editor name the editor's steps. |
@@ -2204,7 +2516,8 @@ These lines do not include what Unity code generation alone refuses: run `"<GS2 
 type, property, resource or component involved. A `restoreFailure` is printed as its plain message, and a property name
 that resolves to nothing (`unresolvedPropertySlot`, `uiComponentUnknownProperty`) as
 `<where>: "<name>" is not a property of "<Type>" (properties: ...)`. `duplicateActionPropertyTransformTarget` is printed
-as a sentence that names the transforms and says how to combine them.
+as a sentence that names the transforms and says how to combine them, and `luaScriptSyntax` as a sentence that names the
+script, the line and the reason, followed by the line.
 
 | Kind | Cause |
 | --- | --- |
@@ -2252,6 +2565,7 @@ as a sentence that names the transforms and says how to combine them.
 | `uiComponentTemplateLabelLocalePlaceholderMissing` | `locale`'s template leaves out `{key}`, which another locale's template uses. |
 | `unsafeCodeTemplateOutputFileName` | A code template output name that cannot be written as a file. |
 | `blankUsageNotes` | `usageNotes` that is not text or holds nothing but whitespace. |
+| `luaScriptSyntax` | The static `script` of a `GS2.script.Script` (`scriptName`, `resourceId`) that GS2-Script would not load: `line`, `column`, `message` and the line's text (`lineText`), counted in the script as deployed ([GS2-Script (Lua)](#gs2-script-lua)). |
 
 ## Exported types
 
@@ -2272,5 +2586,6 @@ as a sentence that names the transforms and says how to combine them.
 | `AuthoredInstanceSpec`, `OverlayInstanceSpec`, `InstanceValues` | Instance definitions and value records. |
 | `DependencySurface`, `DependencyDomainTypeRef`, `TransformCall` | Dependency surface types and handles. |
 | `StaticBindingDirective`, `ScriptSettingOptions` | Binding helper types. |
+| `LuaValue`, `LuaScriptOptions` | What `luaLiteral` and `luaScript` take ([Lua helpers](#lua-helpers)). |
 | `UiItemSpec<N>`, `UiConditionSpec<N>`, `UiValueSourceSpec<N>`, `UiPropertySourceSpec<N>` | What `UiItem.*`, `UiCond.*`, `UiSource.prop` and `UiSource.lit` return; `N` is the property names a source may read. Annotate a helper or variable with them ([Property names are type-checked](#property-names-are-type-checked)). |
 | `PropertyNameOf<T>` | The property names of a type definition or handle `T`, `"id"` included. |

@@ -330,6 +330,7 @@ Names and ids:
 | Choose a UI item and its options | `label` shows text, `templateLabel` text around values, `countdown` the time left until a timestamp, `value` sends a typed value the game formats; a button never disables itself (add `interactable`). `{ name, description }` only label the item in GS2 Studio's editor; leave them out | [UI components](REFERENCE.md#ui-components), [Item options](REFERENCE.md#item-options) |
 | Show every row in the game, in order | A UI component describes one row; the generated `<T>ListHandler` makes one instance of a prefab per row, in the order of `sort` (an overlay: the dependency's order unless it sets a `sort` other than id ascending) | [Rows in the game](REFERENCE.md#rows-in-the-game) |
 | A button on a dependency's delegated action | `UiItem.buttonAction("ReceiveButton", "Receive", args, options)` (first check `types.<T>.uiComponents`, keyed by class name without the `<T>` prefix: a package may already ship the button); `args` takes only the names under `types.<T>.delegatedActions.Receive.parameters` of the surface and needs each `required: true` one, each mapped to a source, such as `{ count: UiSource.lit(1) }`; with none required it may be `undefined` | [Dependencies](REFERENCE.md#dependencies), [UI components](REFERENCE.md#ui-components) |
+| A GS2-Script script | `script: Bind.static(luaScript({ constants: { NAME: value }, libs: [libLua], body: bodyLua }))` with `?raw` imports of `.lua` files; `luaLiteral(value)` for one value in Lua text | [GS2-Script (Lua)](REFERENCE.md#gs2-script-lua) |
 | Code template | `codeTemplates: [{ outputFileName: "File.cs", templateSource: text }]` with a `?raw` import | [Code templates](REFERENCE.md#code-templates) |
 | Tell the authors of dependent packages how to use yours | `usageNotes: text` with a `?raw` import of a `USAGE.md` | [Usage notes](REFERENCE.md#usage-notes) |
 | Use another package of the project | `dependencyPackage(surface)`, `dependencies: { [dep.packageId]: spec }`; spec `"*"` (authored in the project), or for an installed package the spec the package that installed it declares, or for one only in `project-lock.json` the spec its entry gives (`"github:gs2io/gs2-studio-package"` for an official package) | [Dependencies](REFERENCE.md#dependencies) |
@@ -340,6 +341,8 @@ Names and ids:
 | --- | --- | --- |
 | `CLI_DSL_LOAD_FAILED` ... `imports X from "gs2-studio-dsl", which exports no value with that name` | A type imported as a value. | Use `import type` / `type X`. |
 | `CLI_DSL_LOAD_FAILED` ... `which a DSL cannot import` | An import other than the published modules, relative `.ts`, `.json` or `?raw` files. | Remove it; inline the code or copy the file into the DSL directory. |
+| `CLI_DSL_LOAD_FAILED` ... `luaScript: the marker "X" occurs 0 times in the libs and body` (or `2 times`), or `luaLiteral: ... which Lua cannot hold` | A `replace` marker missing from the Lua or written twice, or a constant's value Lua cannot hold as written (`undefined`, `NaN`, `null` in a list). | Fix the marker in the `.lua` file, or the value as the message says. |
+| `CLI_DSL_PACKAGE_INVALID` ... `GS2.script.Script "<name>": GS2-Script would not load its script` | The Lua is not Lua 5.1 as GS2-Script reads it, or has `break` outside a loop or `...` outside a vararg function. | Fix the Lua at the line the message prints. The line counts in the script as deployed: the constants' lines (a long table takes a line per entry), then the libs, then the body. |
 | `CLI_DSL_LOAD_FAILED` ... `dependency surface: no type named "X"` (or `no property`, `no ActionTransform`) | The name is not in the surface file, or the surface is stale. | Rerun `dsl surfaces`; use a published name. |
 | `tsc`: `... is not assignable to parameter of type 'never'` on `dep.transformCall` / `dep.transformProgram`, or `CLI_DSL_LOAD_FAILED` ... `publishes no parameters of ActionTransform` | The surface file was written by a GS2 Studio that did not publish transform signatures. | Rerun `dsl surfaces` (and `dsl build` of a dependency you author). |
 | `tsc`: `Object literal may only specify known properties` in a `transformCall` argument, or `ActionTransform "X" has no parameter "y"` / `needs the required parameter "z"` | A wrong or missing parameter name. The message lists the parameters. | Use the names under `actionTransformSignatures.X.parameters` of the surface. |
@@ -605,3 +608,36 @@ The game signs in to GS2 with a client ID and a client secret. Take them from th
     sends in place of the connection's; the fixed context still carries that proof.
   - Deliver the signed time with content the game downloads (such as Addressables), not inside the build: a new
     signature then reaches players without an update of the game.
+  - The fixed time applies to GS2-Script too: a request runs the version of each script deployed before that time.
+
+## 10. GS2-Script (Lua)
+
+Read [GS2-Script (Lua)](REFERENCE.md#gs2-script-lua) before you write or change a script.
+
+- Write each script's Lua in `.lua` files beside the DSL, import them with `?raw`, and bind `script` to
+  `luaScript({ constants, libs, body })`. Pass every name and value the DSL also uses (namespace names, rate model names,
+  limits) as `constants`, never by string concatenation, template strings or `.replace`. Use `replace` only for Lua text
+  the DSL computes whole.
+- Give the script namespace `transactionSettingV2()`, and the namespace whose script setting runs the script too. Wire the
+  script with `scriptSetting({ triggerScriptId: scriptGrn(namespaceName, scriptName) })`.
+- A script that runs before an action sets `result = { permit = true }` or `{ permit = false }`. Never put `rate` in an
+  exchange script's result: it multiplies what the exchange gives.
+- Such a script runs before the action on every model of its namespace: every rate model of an exchange namespace, every
+  display item of a showcase. Let through first what it does not guard (`args.rateModel.name`,
+  `args.displayItem.displayItemId`).
+- When a read the decision needs fails with anything but 404, end with `fail(response.statusCode, response.errorMessage)`,
+  not `permit = false`: a refusal tells the game the request is not allowed, a failure lets it try again.
+- Change the player's own data that the game shows (items, currency, stamina) with
+  `transaction.execute({ consumeActions, acquireActions })` and
+  `transaction.service('<service>').<consume|acquire>.<method>(...)`: the game's SDK applies to its cache only the results
+  of the script's transaction. A direct `gs2('<service>')` write (a mutex, a write whose result the script branches on,
+  another player's data) reaches the game only when it reads again. Verify actions alone are dropped: a script that only
+  checks reads the data and decides `permit` itself.
+- When two requests of one player at once must not both pass, take a GS2-Lock mutex: `gs2('lock').lock_by_user_id` with
+  `util.uuid().result` as `transactionId` and a `ttl` in seconds (409: another request holds it), and a
+  `GS2.lock.Namespace` in the package. Keep it only when the script permits (the `ttl` ends it); release it
+  (`unlock_by_user_id`) before refusing or `fail`, or it refuses the player's next request until it expires.
+- `util.json_to_table` and the other `util` functions return `{ isError, statusCode, errorMessage, result }`: read
+  `result` after checking `isError`. `args.config` is a list of `{ key, value }` entries: find one with `ipairs`.
+- GS2-Script is Lua 5.1 (gopher-lua) with `goto`; `error`, `assert`, `pcall`, `select`, `unpack` and `require` are `nil`.
+  `dsl build` refuses a script GS2-Script would not load, and `project check` reports one in any package of the project.

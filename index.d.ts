@@ -6500,6 +6500,40 @@ export interface PackageSpec {
 	 */
 	readonly usageNotes?: string;
 }
+/** A value `luaLiteral` writes: text, a finite number, a boolean, `null` (Lua's `nil`), a list or a plain object of these. */
+export type LuaValue = string | number | boolean | null | readonly LuaValue[] | {
+	readonly [key: string]: LuaValue;
+};
+export interface LuaScriptOptions {
+	/** `local <name> = <luaLiteral(value)>` lines at the top of the script, in this order. Each name must be a Lua name. */
+	readonly constants?: {
+		readonly [name: string]: LuaValue;
+	};
+	/** Shared Lua (such as `?raw` imports of `.lua` files), after the constants, in this order. */
+	readonly libs?: readonly string[];
+	/** The script's own Lua, after the libs. */
+	readonly body: string;
+	/**
+	 * Markers in the libs and the body, each replaced by the Lua text it maps to (write a value with `luaLiteral`). Each marker
+	 * must occur exactly once in the libs and the body together.
+	 */
+	readonly replace?: {
+		readonly [marker: string]: string;
+	};
+}
+/**
+ * `value` as a Lua literal: a string in single quotes with its quotes, backslashes and control characters escaped, a number,
+ * `true`/`false`, `nil`, or a table. An object's keys become `name = ...`, or `['key'] = ...` when the key is no Lua name
+ * (a key such as `"1"` stays a string). Throws on what Lua cannot hold as written: `undefined`, a number that is not finite,
+ * `null` in a list (Lua's `ipairs` and `#` stop at it), an object that is not plain, a table that contains itself, and a lone
+ * UTF-16 surrogate.
+ */
+export declare function luaLiteral(value: LuaValue): string;
+/**
+ * The script made of `constants` (as `local` lines), then `libs`, then `body`, with each marker of `replace` replaced. The
+ * parts are joined with line breaks. Throws when a constant's name is no Lua name or a marker does not occur exactly once.
+ */
+export declare function luaScript(options: LuaScriptOptions): string;
 interface ScriptSettingShape {
 	readonly triggerScriptId?: string;
 	readonly doneTriggerTargetType?: string;
