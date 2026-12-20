@@ -1734,8 +1734,16 @@ exception's `RecommendRetry`, not by its message or error code:
   prevent, such as starting outside a period, is part of play instead: show it by its error code (a package's usage
   notes name the codes it expects) and stay on the screen. A generated button logs every GS2 answer as a Console
   warning, and only other exceptions as errors.
+- `UpgradeRequiredException` (status 426) and `MaintenanceException`, a kind of it, are refusals too, but signing in
+  again fails the same way while the build is outdated or GS2 is under maintenance. The game tells them apart by type
+  before splitting by `RecommendRetry`, and shows the maintenance or sends the player to the update instead
+  (`foundation-liveops-version`'s usage notes name the codes).
 
 A failure of sign-in itself is not sent back to the title, which would sign in again and fail the same way.
+
+A script that calls Binder methods or the GS2 SDK itself handles the same exceptions. It also sends a failure whose
+`RecommendAutoRetry` is true again after a short wait before asking the player, and passes one `duplicationAvoider` to
+every attempt of an operation when the method takes one.
 
 The Unity project's `Assets/GS2Studio/AGENTS.md` ("When an action fails" and "Sign-in") says how to wire this.
 

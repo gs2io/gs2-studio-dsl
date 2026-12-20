@@ -570,6 +570,8 @@ The game signs in to GS2 with a client ID and a client secret. Take them from th
   `"<GS2 Studio>" login` in their own terminal (your shell cannot answer its password prompt: ask the user to run it);
   only the two output values go into the game. `deploy outputs --stack Default` prints them; do not run it where the
   terminal is recorded or shared.
+- `deploy outputs` prints one `Name=Value` line per output, and `--name <output>` prints that output's line alone, still
+  as `Name=Value`. A script that needs the value takes what follows the first `=`.
 
 ## 9. Changes after a deploy
 
@@ -578,6 +580,9 @@ The game signs in to GS2 with a client ID and a client secret. Take them from th
   player can see the new and the old values alternate for a few minutes.
 - When you check a change in the game, wait about 5 minutes before deciding it did not apply. Do not deploy again or
   change the DSL because a new value has not shown up yet.
+- A game that reads all its master data at sign-in (`LoadMasterDataAsync`, in the Unity guide's "Scripts that call the
+  GS2 SDK") keeps what it read until it reads again: check a change after signing in again, more than 5 minutes after
+  the deploy.
 - `assetDelivery` values (such as display names) do not come from GS2: `codegen unity` writes them into assets of the
   Unity project, and players get them in a new build of the game. A deploy does not change them.
 - A value that both paths carry, such as a cost that a UI item shows (`assetDelivery`) and that a transform argument
@@ -589,4 +594,14 @@ The game signs in to GS2 with a client ID and a client secret. Take them from th
   returns a `Gs2Domain` that attaches the fixed version to every request it sends. Suggest it when the user needs
   updates to take effect at a precise time; it needs a server that holds the signing key, so do not add it on your own.
   See https://docs.gs2.io/ja/api_reference/distributor/sdk/#signfreezemasterdatatimestamp and
-  https://docs.gs2.io/ja/api_reference/distributor/game_engine/#freezemasterdatabysignedtimestamp.
+  https://docs.gs2.io/ja/api_reference/distributor/game_engine/#freezemasterdatabysignedtimestamp. When you build it:
+  - Fix the master data after the version check (`foundation-liveops-version`), not before: once fixed, the version
+    check also reads the version rows (an `EmbeddedVersion` row's error version, for example) as of the fixed time,
+    so raising an error version would not stop older builds.
+  - The generated handlers and Binders send through the `Gs2Domain` of `Gs2ClientHolder`, which the call does not
+    change: it returns a new `Gs2Domain`. To fix what they read as well, copy the returned domain's
+    `Super.DefaultContextStack` to both `Super.DefaultContextStack` and `Connection.RestSession.DefaultContextStack` of
+    the holder's `Gs2Domain`. The SDK keeps the version check's proof in `Super.DefaultContextStack`, which a request
+    sends in place of the connection's; the fixed context still carries that proof.
+  - Deliver the signed time with content the game downloads (such as Addressables), not inside the build: a new
+    signature then reaches players without an update of the game.
