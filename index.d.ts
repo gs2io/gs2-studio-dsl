@@ -2713,6 +2713,28 @@ interface LimitModelRegistry {
 	LimitModel: LimitLimitModelSchema;
 	AcquireAction: LimitAcquireActionSchema;
 }
+interface LockNamespaceSchema {
+	readonly name: string;
+	readonly description?: string;
+	readonly logSetting?: LockLogSettingSchema;
+}
+interface LockMutexSchema {
+	readonly mutexId: string;
+	readonly userId: string;
+	readonly propertyId: string;
+	readonly transactionId: string;
+	readonly createdAt?: string;
+	readonly ttlAt?: string;
+	readonly revision?: number;
+}
+interface LockLogSettingSchema {
+	readonly loggingNamespaceId: string;
+}
+interface LockModelRegistry {
+	Namespace: LockNamespaceSchema;
+	Mutex: LockMutexSchema;
+	LogSetting: LockLogSettingSchema;
+}
 interface LogNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
@@ -5360,6 +5382,7 @@ interface Gs2ServiceRegistry {
 	inbox: InboxModelRegistry;
 	inventory: InventoryModelRegistry;
 	limit: LimitModelRegistry;
+	lock: LockModelRegistry;
 	log: LogModelRegistry;
 	loginReward: LoginRewardModelRegistry;
 	lottery: LotteryModelRegistry;
@@ -7939,6 +7962,20 @@ export declare const GS2: {
 		readonly AcquireAction: {
 			readonly service: "limit";
 			readonly modelName: "AcquireAction";
+		};
+	};
+	readonly lock: {
+		readonly Namespace: {
+			readonly service: "lock";
+			readonly modelName: "Namespace";
+		};
+		readonly Mutex: {
+			readonly service: "lock";
+			readonly modelName: "Mutex";
+		};
+		readonly LogSetting: {
+			readonly service: "lock";
+			readonly modelName: "LogSetting";
 		};
 	};
 	readonly log: {
