@@ -794,6 +794,16 @@ interface DistributorUserDataEntrySchema {
 	readonly kind: string;
 	readonly payload: string;
 }
+interface DistributorMasterDataEntrySchema {
+	readonly service: string;
+	readonly namespaceName: string;
+	readonly kind: string;
+	readonly payload: string;
+}
+interface DistributorMasterDataTargetSchema {
+	readonly service: string;
+	readonly namespaceName: string;
+}
 interface DistributorAcquireActionSchema {
 	readonly action: string;
 	readonly request: string;
@@ -888,6 +898,8 @@ interface DistributorModelRegistry {
 	BatchRequestPayload: DistributorBatchRequestPayloadSchema;
 	BatchResultPayload: DistributorBatchResultPayloadSchema;
 	UserDataEntry: DistributorUserDataEntrySchema;
+	MasterDataEntry: DistributorMasterDataEntrySchema;
+	MasterDataTarget: DistributorMasterDataTargetSchema;
 	AcquireAction: DistributorAcquireActionSchema;
 	ConsumeAction: DistributorConsumeActionSchema;
 	VerifyAction: DistributorVerifyActionSchema;
@@ -4550,6 +4562,7 @@ interface SeasonRatingTierModelSchema {
 	readonly entryFee: number;
 	readonly minimumChangePoint: number;
 	readonly maximumChangePoint: number;
+	readonly rewardAcquireActions?: readonly TransactionAcquireActionSchema[];
 }
 interface SeasonRatingVerifyActionResultSchema {
 	readonly action: string;
@@ -4629,6 +4642,28 @@ interface SeasonRatingVoteSchema {
 	readonly sessionName: string;
 	readonly writtenBallots?: readonly SeasonRatingWrittenBallotSchema[];
 }
+interface SeasonRatingParticipationSchema {
+	readonly participationId: string;
+	readonly seasonName: string;
+	readonly userId: string;
+	readonly createdAt?: string;
+	readonly revision?: number;
+}
+interface SeasonRatingReceivedSeasonRewardSchema {
+	readonly receivedSeasonRewardId: string;
+	readonly seasonName: string;
+	readonly userId: string;
+	readonly receivedAt?: string;
+	readonly revision?: number;
+}
+interface SeasonRatingAcquireActionSchema {
+	readonly action: string;
+	readonly request: string;
+}
+interface SeasonRatingConfigSchema {
+	readonly key: string;
+	readonly value?: string;
+}
 interface SeasonRatingModelRegistry {
 	Namespace: SeasonRatingNamespaceSchema;
 	MatchSession: SeasonRatingMatchSessionSchema;
@@ -4648,6 +4683,10 @@ interface SeasonRatingModelRegistry {
 	SignedBallot: SeasonRatingSignedBallotSchema;
 	WrittenBallot: SeasonRatingWrittenBallotSchema;
 	Vote: SeasonRatingVoteSchema;
+	Participation: SeasonRatingParticipationSchema;
+	ReceivedSeasonReward: SeasonRatingReceivedSeasonRewardSchema;
+	AcquireAction: SeasonRatingAcquireActionSchema;
+	Config: SeasonRatingConfigSchema;
 }
 interface SerialKeyNamespaceSchema {
 	readonly name: string;
@@ -6998,6 +7037,14 @@ export declare const GS2: {
 			readonly service: "distributor";
 			readonly modelName: "UserDataEntry";
 		};
+		readonly MasterDataEntry: {
+			readonly service: "distributor";
+			readonly modelName: "MasterDataEntry";
+		};
+		readonly MasterDataTarget: {
+			readonly service: "distributor";
+			readonly modelName: "MasterDataTarget";
+		};
 		readonly AcquireAction: {
 			readonly service: "distributor";
 			readonly modelName: "AcquireAction";
@@ -9067,6 +9114,22 @@ export declare const GS2: {
 		readonly Vote: {
 			readonly service: "seasonRating";
 			readonly modelName: "Vote";
+		};
+		readonly Participation: {
+			readonly service: "seasonRating";
+			readonly modelName: "Participation";
+		};
+		readonly ReceivedSeasonReward: {
+			readonly service: "seasonRating";
+			readonly modelName: "ReceivedSeasonReward";
+		};
+		readonly AcquireAction: {
+			readonly service: "seasonRating";
+			readonly modelName: "AcquireAction";
+		};
+		readonly Config: {
+			readonly service: "seasonRating";
+			readonly modelName: "Config";
 		};
 	};
 	readonly serialKey: {

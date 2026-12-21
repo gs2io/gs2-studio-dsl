@@ -2505,7 +2505,7 @@ packages declare is in the project once. The build writes the ledger (when it ch
 | `CLI_DSL_PROFILE_INVALID` | `--profile` is neither `development` nor `release`. | Pass one of them. |
 | `CLI_DSL_PROFILE_MISMATCH` | The release build of a DSL that reads its build profile cannot share the development build's ledger. | Fix each problem as [Build profiles](#build-profiles) says. |
 | `CLI_BUILD_PROFILE_RECORD_INVALID`, `CLI_BUILD_PROFILE_RECORD_NEWER` | The project's `build-profile.json` is not the file GS2 Studio writes, or a newer GS2 Studio wrote it. | Delete an invalid one and build each DSL of the project again; update GS2 Studio for a newer one. |
-| `CLI_BUILD_PROFILE_RECORD_UNREADABLE`, `CLI_BUILD_PROFILE_RECORD_WRITE_FAILED` | `build-profile.json` could not be read or written. | Fix the cause the message names and rerun. |
+| `CLI_BUILD_PROFILE_RECORD_UNREADABLE`, `CLI_PACKAGE_DIGEST_UNREADABLE` | `build-profile.json`, or a package directory it records, could not be read. | Fix the cause the message names and rerun. |
 
 After it saves the package, `dsl build` prints on stderr the errors and warnings `project check` reports for the
 project, as `[error] ...` and `[warning] ...` lines (`--json`: `diagnostics`). The build still exits with 0, because the
@@ -2553,7 +2553,7 @@ ledger token neither build produces is still reported as not current.
 | Problem | Fix |
 | --- | --- |
 | `the release profile builds <token>, which the development profile does not build` | The release build may leave elements out and change values, not add, rename or re-id an element: build the same element in both. A resource in a list of its parent takes its place in that list into its token: list the development-only ones after the others. |
-| `<token> has the id <a> in the development build and <b> in the release build` | A resource's id follows the order the resources of its GS2 model are declared in. Declare development-only resources after the others of the same model, in `masterDataResources`, `userDataResources` and each resource's children. |
+| `<token> has the id <a> in the development build and <b> in the release build` | A resource's id follows the order the resources of its GS2 model are declared in. Declare development-only resources after the others of the same model, in `masterDataResources`, `userDataResources` and each resource's children. Moving one gives the resources of its model declared after its old place new ids: the deploy templates keep their content (only the order of some lists changes) and the generated code's internal names change, so build both profiles and generate the code again. |
 | `the development profile builds more resources <token>#<n> than the release profile` | Resources with one GS2 model, mount and static name are numbered in order, so which one the release build leaves out cannot be told. Give the development-only one a mount or a static name of its own. |
 | `the development and the release profile declare different dependencies` | Declare the same `dependencies` in both builds. |
 | `the development profile builds the package "<a>" and the release profile "<b>"` | Give `definePackage(...)` one `id` in both builds. |
@@ -2563,17 +2563,33 @@ build too, with a message that names the release profile. So does a release buil
 [Building with dsl build](#building-with-dsl-build), such as a `masterData` property whose only binding resource is
 development-only (`Under the release profile: ...`).
 
-`dsl build` records in `build-profile.json`, beside the project's `project.json`, the profile each package whose DSL
-reads it was last built with, and what its release build leaves out or changes, named by ledger token (an overlay row by
-`overlayInstance of <package>'s row <id>`). GS2 Studio writes
-it; keep it with the project. The release checks (`project check --release` and the `--release` of `deploy generate`,
-`deploy up`, `deploy sync` and `sync`) refuse a package it records as a development build that differs from its release
-build. A file a newer GS2 Studio wrote is refused (`CLI_BUILD_PROFILE_RECORD_NEWER`): update GS2 Studio.
+`dsl build` records in `build-profile.json`, beside the project's `project.json`, each package it saved: the profile it
+was built with, what its release build leaves out or changes when the DSL reads the profile (named by ledger token, an
+overlay row by `overlayInstance of <package>'s row <id>`), and a digest of the package directory it saved. GS2 Studio
+writes it; commit it with the project. The release checks (`project check --release` and the `--release` of
+`deploy generate`, `deploy up`, `deploy sync` and `sync`) take a package of the project, or a `file:` dependency, for its
+release build only on that evidence:
+
+- A package it records as a development build that differs from its release build is refused.
+- A package whose files are no longer the ones its recorded build saved is refused (line endings do not count), and so is
+  one a record without digests names (GS2 Studio 2026.12.28 wrote none): build it again. Saving the project with another
+  GS2 Studio release can rewrite a package's files (the GS2 Studio its `package.json` asks for, for one): build its DSL
+  again then.
+- A package nothing records is refused when the project's `deploy-environments.json` has a release environment, and
+  warned about otherwise, unless that file lists it in `"packagesWithoutDsl": ["<package id>"]` as one no DSL builds
+  (made in the editor, or a `file:` dependency taken as it is).
+- A `file:` dependency read from `<other project>/packages/<id>` is judged by `<other project>/build-profile.json`, which
+  is read only when an `--allow-external` directory holds that project.
+
+A build the command makes itself (`sync --release` with `--dsl`, also under `--dry-run`) is its own evidence. A file a
+newer GS2 Studio wrote is refused (`CLI_BUILD_PROFILE_RECORD_NEWER`): update GS2 Studio.
 
 What the project holds follows the build: its packages, deploy templates, the `dependency-surface.json` beside the
 ledger and the generated
 Unity code. The generated code has no conditional compilation of its own; a release build generates no class for a
-development-only type, and the next development build generates the same files with the same GUIDs. Build every DSL of a
+development-only type, and the next development build generates the same files with the same GUIDs. Game code that uses a
+development-only class goes behind a scripting define symbol, set in the Unity project's Player Settings (which the
+Editor compiles with too) while the project holds the release build's code. Build every DSL of a
 project with the same profile, as a DSL reads its dependencies' surfaces as their last builds wrote them.
 
 ## Validation error kinds

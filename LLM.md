@@ -728,17 +728,24 @@ Rules:
   build leaves out). The development build already fails on it, naming the release profile.
 - Declare development-only resources after the other resources of the same GS2 model: a resource's id follows the order
   resources of its model are declared in, and `dsl build` refuses a development-only one declared before another.
+  Moving a resource a project already built gives the resources of its model declared after its old place new ids: the
+  deploy templates keep their content (only the order of some lists changes), and the generated code's internal names
+  change, so build both profiles and generate the code again.
 - One `id-ledger.json` serves both builds: it records the elements of the development build, and a release build
   neither needs nor retires the development-only ones. `--write-ledger` under either profile records what the development build lacks, which holds every
   element of both.
-- `dsl build` records in `<project>/build-profile.json` which profile each package was last built with.
-  `project check --release`, `deploy generate --release`, `deploy up --release`, `deploy sync --release` and
-  `sync --release` refuse a package last built with its development profile. Keep the file with the project.
+- `dsl build` records in `<project>/build-profile.json` which profile each package was last built with, and the files that
+  build saved. `project check --release`, `deploy generate --release`, `deploy up --release`, `deploy sync --release` and
+  `sync --release` refuse a package last built with its development profile, and one whose files changed since its
+  recorded build. Commit the file with the project: with a release environment in `deploy-environments.json` they also
+  refuse a package nothing records.
 - The project, its deploy templates, the `dependency-surface.json` beside the ledger and the generated Unity code follow
   the build: after a
   release build, the generated code has no class for a development-only type, and the next development build brings the
   same files back with the same GUIDs. Game code and scenes that use a development-only class must stay out of the
-  released game; the release build of the game does not compile with them.
+  released game; the release build of the game does not compile with them. Keep such code behind a scripting define
+  symbol, and set the symbol in the Unity project's Player Settings, which the Editor compiles with too, while the
+  project holds the release build's code.
 - Build every DSL of a project with the same profile: a DSL that depends on another reads its dependency surface, which
   lists only what that package's last build holds.
 
