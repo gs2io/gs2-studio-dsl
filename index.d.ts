@@ -6554,6 +6554,17 @@ export type ScriptSettingOptions = {
 export declare function scriptGrn(namespaceName: string, scriptName: string): string;
 /** Bind omitted fields explicitly too, so callers get a complete settings block without repeating null bindings. */
 export declare function scriptSetting(options?: ScriptSettingOptions): Required<BindingRecord<ScriptSettingShape>>;
+/**
+ * The items under the development profile and none under the release profile, for the elements a game needs only while it
+ * is developed, such as a debug grant or an overlay that accepts fake receipts. Spread it into any list of
+ * `definePackage({ ... })`: `instances: [...rows, ...developmentOnly([debugRow])]`.
+ */
+export declare function developmentOnly<T>(items: readonly T[]): readonly T[];
+/** The value of the profile the package is built with, such as a sign-in setting that differs in the released game. */
+export declare function byProfile<T>(values: {
+	readonly development: T;
+	readonly release: T;
+}): T;
 type TypeNames<S extends DependencySurface> = keyof S["types"] & string;
 type PublishedPropertiesOf<T> = Readonly<Record<PropertyNames<T>, string>>;
 type DelegatedActionNames<T> = T extends {

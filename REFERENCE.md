@@ -1,8 +1,9 @@
 # gs2-studio-dsl reference
 
 The syntax reference of the GS2 Studio package DSL: every name `gs2-studio-dsl` and `gs2-studio-dsl/gs2` export, what
-each member records, and the rules GS2 Studio applies when it builds the package. The code samples are parts of four
-example packages (`example-inventory`, `example-heroes`, `example-gift-shop`, `example-gift-sale`). Before this
+each member records, and the rules GS2 Studio applies when it builds the package. The code samples are parts of
+example packages (such as `example-inventory`, `example-heroes`, `example-gift-shop`, `example-gift-sale` and
+`example-build-profiles`). Before this
 package is published, each example is type-checked against these declarations and built with `dsl build` into one
 project, which then passes `project check`.
 
@@ -33,8 +34,9 @@ If you are an LLM coding agent, read [LLM.md](LLM.md) first.
 21. [Dependencies](#dependencies)
 22. [The id ledger](#the-id-ledger)
 23. [Building with dsl build](#building-with-dsl-build)
-24. [Validation error kinds](#validation-error-kinds)
-25. [Exported types](#exported-types)
+24. [Build profiles](#build-profiles)
+25. [Validation error kinds](#validation-error-kinds)
+26. [Exported types](#exported-types)
 
 ## Concepts
 
@@ -829,6 +831,13 @@ These are the shapes of an `actionPropertyTransforms` argument, which names a pr
 takes the shapes of an action program argument instead, which name a property through a `Source`
 (`{ kind: "domainProperty", source: Source.direct(...) }`; see
 [Action programs and arguments](#action-programs-and-arguments)).
+
+An action program argument that reads an action property gets the actions `actionPropertyTransforms` give it, as a
+resource whose action is the property itself does. An `actionPropertyTransforms` argument reads the row's own value
+instead: reading the property its transform changes gives the row's actions as authored, and reading another action
+property a transform of the type changes, in any package's overlay, stops deploy, since those actions would be missing
+(the type editor shows it when both transforms are in the same overlay). Read another property, or attach one transform
+that does both.
 
 ### Which surface to overlay from
 
@@ -2429,6 +2438,8 @@ Rules:
 - A row token contains the row id, so changing a composite-key row id looks like a rename. Check the new id against
   the composite key rule (see [Keys and identity](#keys-and-identity)) before you move its token.
 - Deleting one: move its token and id from `random` to `retired`.
+- A development-only element (`developmentOnly`, [Build profiles](#build-profiles)) keeps its entry in `random`
+  when the release build leaves it out: never move it to `retired` for a release.
 - Bringing back a deleted one under the same token, as the same thing (a row other packages, projects or players' data
   still refer to): move its token and id from `retired` back to `random`, keeping the id and removing the entry from
   `retired` (an id in both sections fails the build). The build does not offer this: for a token it finds only in
@@ -2463,7 +2474,7 @@ Rules:
 
 ```sh
 "<GS2 Studio>" dsl surfaces --dir <project> --out <dir>
-"<GS2 Studio>" dsl build --dir <project> --entry <dsl/index.ts> [--ledger <path>] [--write-ledger] [--catalogs <dir>]
+"<GS2 Studio>" dsl build --dir <project> --entry <dsl/index.ts> [--ledger <path>] [--write-ledger] [--profile development|release] [--catalogs <dir>]
 ```
 
 `dsl build` evaluates the entry, checks the package, and on success saves it into the project as the package whose id
@@ -2491,6 +2502,10 @@ packages declare is in the project once. The build writes the ledger (when it ch
 | `CLI_DSL_LEDGER_UNREADABLE` | The ledger file exists but cannot be read. | Fix the file's permissions or path. |
 | `CLI_DSL_WRITE_FAILED` | Writing the ledger or the dependency surface failed. | Fix the cause the message names and rerun. |
 | `CLI_DSL_VALIDATION_FAILED` | The checks the editor applies before it opens or installs a package: unbound `masterData` / `userData` properties, rows that fail validation, composite-key ids, UI components and `UiSource.rowProp` on types that get no Handler, and others, listed one by one. | Fix each finding. |
+| `CLI_DSL_PROFILE_INVALID` | `--profile` is neither `development` nor `release`. | Pass one of them. |
+| `CLI_DSL_PROFILE_MISMATCH` | The release build of a DSL that reads its build profile cannot share the development build's ledger. | Fix each problem as [Build profiles](#build-profiles) says. |
+| `CLI_BUILD_PROFILE_RECORD_INVALID`, `CLI_BUILD_PROFILE_RECORD_NEWER` | The project's `build-profile.json` is not the file GS2 Studio writes, or a newer GS2 Studio wrote it. | Delete an invalid one and build each DSL of the project again; update GS2 Studio for a newer one. |
+| `CLI_BUILD_PROFILE_RECORD_UNREADABLE`, `CLI_BUILD_PROFILE_RECORD_WRITE_FAILED` | `build-profile.json` could not be read or written. | Fix the cause the message names and rerun. |
 
 After it saves the package, `dsl build` prints on stderr the errors and warnings `project check` reports for the
 project, as `[error] ...` and `[warning] ...` lines (`--json`: `diagnostics`). The build still exits with 0, because the
@@ -2509,6 +2524,57 @@ warnings` when there is none (`--json`: `diagnostics` is `[]`):
 
 These lines do not include what Unity code generation alone refuses: run `"<GS2 Studio>" project check --dir
 <project>`, which checks Unity code generation too, and fix what it reports.
+
+## Build profiles
+
+A DSL builds a development build and a release build of its package from one source. Both are built on every
+`dsl build`; the project receives the one `--profile` names (`development` when it is left out).
+
+| Function | Development build | Release build |
+| --- | --- | --- |
+| `developmentOnly<T>(items: readonly T[]): readonly T[]` | `items` | `[]` |
+| `byProfile<T>({ development: T, release: T }): T` | `development` | `release` |
+
+`developmentOnly` goes into any list of `definePackage({ ... })`: `domainTypes`, `instances`, `overlayInstances`,
+`masterDataResources`, `userDataResources`, `actionTransforms`, `delegatedActions`, `uiComponents`, `codeTemplates`,
+usually spread beside the elements of both builds (`[...rows, ...developmentOnly([debugRow])]`), and into a list value of
+a row, such as the elements of an inline element list. `byProfile` goes
+wherever a value does: a row value, an overlay's `overrides` or `suppressed`, a binding. Call them while the module
+evaluates or while its package compiles (in a function `actionPropertyTransforms` takes); a DSL that calls neither builds
+one package, as before.
+
+Both builds share the id ledger. It records the elements of the development build; the release build is compiled with
+it and needs no entry of its own. So the two builds alternate without a change to the ledger, a development-only element
+is never `retired` for a release, `--write-ledger` under either profile records what the development build lacks, and a
+ledger token neither build produces is still reported as not current.
+
+`dsl build` refuses a DSL whose builds cannot share the ledger (`CLI_DSL_PROFILE_MISMATCH`, listing each problem):
+
+| Problem | Fix |
+| --- | --- |
+| `the release profile builds <token>, which the development profile does not build` | The release build may leave elements out and change values, not add, rename or re-id an element: build the same element in both. A resource in a list of its parent takes its place in that list into its token: list the development-only ones after the others. |
+| `<token> has the id <a> in the development build and <b> in the release build` | A resource's id follows the order the resources of its GS2 model are declared in. Declare development-only resources after the others of the same model, in `masterDataResources`, `userDataResources` and each resource's children. |
+| `the development profile builds more resources <token>#<n> than the release profile` | Resources with one GS2 model, mount and static name are numbered in order, so which one the release build leaves out cannot be told. Give the development-only one a mount or a static name of its own. |
+| `the development and the release profile declare different dependencies` | Declare the same `dependencies` in both builds. |
+| `the development profile builds the package "<a>" and the release profile "<b>"` | Give `definePackage(...)` one `id` in both builds. |
+
+A release element that uses a development-only one, such as a row of a development-only type, fails the development
+build too, with a message that names the release profile. So does a release build that fails the checks of
+[Building with dsl build](#building-with-dsl-build), such as a `masterData` property whose only binding resource is
+development-only (`Under the release profile: ...`).
+
+`dsl build` records in `build-profile.json`, beside the project's `project.json`, the profile each package whose DSL
+reads it was last built with, and what its release build leaves out or changes, named by ledger token (an overlay row by
+`overlayInstance of <package>'s row <id>`). GS2 Studio writes
+it; keep it with the project. The release checks (`project check --release` and the `--release` of `deploy generate`,
+`deploy up`, `deploy sync` and `sync`) refuse a package it records as a development build that differs from its release
+build. A file a newer GS2 Studio wrote is refused (`CLI_BUILD_PROFILE_RECORD_NEWER`): update GS2 Studio.
+
+What the project holds follows the build: its packages, deploy templates, the `dependency-surface.json` beside the
+ledger and the generated
+Unity code. The generated code has no conditional compilation of its own; a release build generates no class for a
+development-only type, and the next development build generates the same files with the same GUIDs. Build every DSL of a
+project with the same profile, as a DSL reads its dependencies' surfaces as their last builds wrote them.
 
 ## Validation error kinds
 

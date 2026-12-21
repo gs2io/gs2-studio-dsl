@@ -252,6 +252,9 @@ MUST:
 MUST NOT:
 
 - Edit generated package JSON in the project.
+- Delete a development-only setting, debug element or test value before a release, or move its ledger entry to
+  `retired`: keep it with `developmentOnly(...)` or `byProfile(...)` and build the release with `--profile release`
+  (section 11).
 - Change, swap or reuse an existing id in `id-ledger.json`. Other packages and projects refer to these ids.
 - Delete ledger entries. Move the entry of a removed thing from `random` to `retired`; move the id of a renamed thing to
   its new token. To bring a removed thing back as the same thing, move its entry from `retired` back to `random`
@@ -315,6 +318,7 @@ Names and ids:
 | Author rows | `instance(definition, id, values)` in `instances: [...]` | [Instances](REFERENCE.md#instances) |
 | Rows a dependency's type needs from the project | `instance(dep.type("<Type>"), id, values)` in `instances: [...]` | [Instances](REFERENCE.md#instances) |
 | Change a row a dependency ships | `overlayInstance(type, sourceInstanceId, { overrides?, suppressed? })` in `overlayInstances: [...]` | [Instances](REFERENCE.md#instances) |
+| Keep a setting out of the released game | `developmentOnly([...])` in any list of `definePackage`, `byProfile({ development, release })` for a value; `dsl build --profile release` builds the release build | [Build profiles](REFERENCE.md#build-profiles), section 11 |
 | Extend a dependency's type | `defineOverlayDomainType(name, dep.overlay(name), { properties?, actionPropertyTransforms?, ... })` | [Overlay types](REFERENCE.md#overlay-types) |
 | List of structured elements | `defineInlineElement(name, { properties, elementKey?, ... })`, `PT.listOf(PT.inlineElement(schema))`, `inlineElementOf(Host, "listProp")` | [Inline elements](REFERENCE.md#inline-elements) |
 | Configure a GS2 master data model | `defineMasterDataResource({ model: GS2.svc.Model, mount: T, bindings: {...}, children?, arrayChildren? })` | [Master data resources](REFERENCE.md#master-data-resources) |
@@ -384,6 +388,7 @@ Names and ids:
 | `... is a dependency whose own definitions the DSL cannot change, so the findings in them are fixed through the dependency that brings it in: ...` | A defect in the dependency's own definitions, not of this DSL; said once for the package. A finding about rows (rows to add, a row's values) is fixed in this DSL and is not covered by it. | If the message says to remove the dependency `"X"` from the DSL and the package does not need X, remove it and what refers to it. Otherwise tell the user: the project's owner updates or removes the dependency in GS2 Studio, as the message says. |
 | A successful build prints `[warning] ... No master data is registered for domain model "T"` | A dependency's GS2 resource needs rows of `T` from the project; it is not deployed without them. | Add the row the message names, `instance(dep.type("T"), id, values)`, with the values it names, and build again. `dep.type("<Type>")` means the message names no type `dep.type()` takes: for an inline schema, add elements to the host type's list property with `dep.inlineElements(...)`; for an unresolved type, find it in the surfaces. |
 | A successful build prints `[error] ... the required arguments (...) of action transform ... have no value for row "r"` | An `actionPropertyTransforms` argument reads a property row `r` has no value for. | Give the row the value; for a row a dependency ships, use `overlayInstance(type, "r", { overrides })`. |
+| `... reads the property "p", whose actions another action transform of this type ... adds or replaces` | An `actionPropertyTransforms` argument reads an action property another transform of the type changes; it would get the row's actions without that transform's. | Read another property, or attach one transform of this package that does both ([Overlay types](REFERENCE.md#overlay-types)). |
 | `CLI_DSL_VALIDATION_FAILED` ... `is not a UTC ISO 8601 timestamp` | A `PT.timestamp()` value in another form, such as with an offset (`+09:00`). The message says `In package "<your package>"` when the row is yours, even of a dependency's type. | Write it in UTC with `Z`, such as `"2026-11-30T15:00:00Z"`, in that `instance(...)` (see [Property types](REFERENCE.md#property-types)). |
 | A UI item of a property you added shows nothing (or `0`) in the game | The property has no binding hint, so the client never gets its value. | Give it `.assetDelivery()`. |
 
@@ -641,3 +646,103 @@ Read [GS2-Script (Lua)](REFERENCE.md#gs2-script-lua) before you write or change 
   `result` after checking `isError`. `args.config` is a list of `{ key, value }` entries: find one with `ipairs`.
 - GS2-Script is Lua 5.1 (gopher-lua) with `goto`; `error`, `assert`, `pcall`, `select`, `unpack` and `require` are `nil`.
   `dsl build` refuses a script GS2-Script would not load, and `project check` reports one in any package of the project.
+
+## 11. Development-only settings and the release build
+
+A game often needs settings only while it is developed: a debug grant testers use, a store that accepts fake receipts,
+a test currency, a sign-in setting for a test account. Keep them in the DSL and build them out of the released game;
+never delete them or hand-edit values before a release, and never move their ledger entries to `retired` for it.
+
+- `developmentOnly([...])` holds what exists only in the development build. Spread it into any list of
+  `definePackage({ ... })`: `domainTypes`, `instances`, `overlayInstances`, `masterDataResources`, `userDataResources`,
+  `actionTransforms`, `delegatedActions`, `uiComponents`, `codeTemplates`; or into a list value of a row, such as the
+  elements of an inline element list.
+- `byProfile({ development, release })` chooses a value per build, such as a sign-in setting or a schedule.
+- `dsl build --profile release` builds the release build; without `--profile`, or with `--profile development`, the
+  development build. `sync --release` (and `sync` against a release environment of `deploy-environments.json`, which
+  `"<GS2 Studio>" guide` section 9 describes) builds the
+  release build.
+
+```ts
+const LoginBonus = defineDomainType("LoginBonus", {
+  properties: {
+    coins: PT.int32().assetDelivery().required(),
+  },
+  localizedDisplay: text("Login bonus", "Coins a player gets for signing in."),
+  localizedProperties: {
+    id: text("ID", "Identifies the bonus."),
+    coins: text("Coins", "How many coins the bonus gives."),
+  },
+});
+
+// Testers use it while the game is developed; the released game has no such type.
+const DebugGrant = defineDomainType("DebugGrant", {
+  properties: {
+    coins: PT.int32().assetDelivery().required(),
+  },
+  localizedDisplay: text("Debug grant", "Coins a tester takes from the debug menu."),
+  localizedProperties: {
+    id: text("ID", "Identifies the grant."),
+    coins: text("Coins", "How many coins the grant gives."),
+  },
+});
+
+export const buildProfiles = definePackage({
+  id: "example-build-profiles",
+  version: "0.0.1",
+  display: text("Build profiles", "A package with settings only its development build has."),
+  domainTypes: [LoginBonus, ...developmentOnly([DebugGrant])],
+  instances: [
+    // The development build gives testers a larger bonus; the release build gives players the real one.
+    instance(LoginBonus, "daily", { coins: byProfile({ development: 1000, release: 10 }) }),
+    ...developmentOnly([instance(DebugGrant, "tester", { coins: 100000 })]),
+  ],
+});
+```
+
+The same two functions keep a dependency's settings out of the release build, in `overlayInstances`:
+
+- A store that accepts fake receipts while the game is developed: `overlayInstance(currency.type("CurrencyStore"),
+  "currencystore", { overrides: { enableFakeReceipt: byProfile({ development: "Accept", release: "Reject" }) } })`,
+  where `currency` is `dependencyPackage(...)` of `foundation-economy-currency`'s surface. Its `appleAppStoreBundleId`,
+  `googlePlayPackageName` and `googlePlayPublicKey` hold the stores' settings, which the release build needs when the
+  game sells store products.
+- The test currency `micro-shop-currency` ships: `overlayInstance(shop.type("CurrencyType"), "XXX", { suppressed:
+  byProfile({ development: false, release: true }) })`, and in each product row the `XXX` price as
+  `prices: [{ currencyType: "JPY", price: 120 }, ...developmentOnly([{ currencyType: "XXX", price: 1 }])]`: a price
+  in a currency type the release build leaves out keeps the release build from being sent.
+- A sign-in setting whose values differ, such as `foundation-core-identity`'s `TakeOverSetting` rows `apple` and
+  `google`, which ship `"dummy"` placeholders: override every field that holds one, in the release build at least
+  (`clientId`, `clientSecret` and `doneEndpointUrl`, and for `apple` also `appleTeamId`, `appleKeyId` and
+  `applePrivateKeyPem`), such as `overlayInstance(identity.type("TakeOverSetting"), "google", { overrides: { clientId:
+  byProfile({ development: "<development client id>", release: "<release client id>" }), ... } })`; the release checks
+  refuse a placeholder left in any of them. Suppress the row (`{ suppressed: true }`) of a sign-in the game does not
+  offer.
+
+Rules:
+
+- The release build may leave elements out and change values, nothing else: it must not build an element the
+  development build does not, rename one, change a row id, or declare other `dependencies`. `dsl build` builds both on
+  every build and refuses such a DSL (`CLI_DSL_PROFILE_MISMATCH`), whichever `--profile` it was given.
+- A release element must not use a development-only one (a row of a development-only type, a transform the release
+  build leaves out). The development build already fails on it, naming the release profile.
+- Declare development-only resources after the other resources of the same GS2 model: a resource's id follows the order
+  resources of its model are declared in, and `dsl build` refuses a development-only one declared before another.
+- One `id-ledger.json` serves both builds: it records the elements of the development build, and a release build
+  neither needs nor retires the development-only ones. `--write-ledger` under either profile records what the development build lacks, which holds every
+  element of both.
+- `dsl build` records in `<project>/build-profile.json` which profile each package was last built with.
+  `project check --release`, `deploy generate --release`, `deploy up --release`, `deploy sync --release` and
+  `sync --release` refuse a package last built with its development profile. Keep the file with the project.
+- The project, its deploy templates, the `dependency-surface.json` beside the ledger and the generated Unity code follow
+  the build: after a
+  release build, the generated code has no class for a development-only type, and the next development build brings the
+  same files back with the same GUIDs. Game code and scenes that use a development-only class must stay out of the
+  released game; the release build of the game does not compile with them.
+- Build every DSL of a project with the same profile: a DSL that depends on another reads its dependency surface, which
+  lists only what that package's last build holds.
+
+Test data on a development GS2 project is not a development-only setting. To give a test player items, currency or
+experience, run `"<GS2 Studio>" dev seed` (see `"<GS2 Studio>" guide`), which runs an acquire action with the developer's
+account; do not add a debug exchange or grant to the DSL for it. Add development-only elements only for what the game
+itself does during development, such as a debug menu testers use.
