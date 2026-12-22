@@ -104,6 +104,7 @@ import {
   dependencyPackage,
   instance,
   type LocalizedDisplay,
+  overrideNamespace,
   PT,
   Source,
   transactionSettingV2,
@@ -189,6 +190,7 @@ export const exampleInventory = definePackage({
 | `instances?` | Rows made with `instance(...)` (see [Instances](#instances)). |
 | `overlayInstances?` | Row overrides/suppressions made with `overlayInstance(...)` (see [Instances](#instances)). |
 | `masterDataResources?` | Root master data resource definitions made with `defineMasterDataResource` (see [Master data resources](#master-data-resources)). |
+| `masterDataOverrides?` | Settings of a dependency's namespaces, made with `overrideNamespace(...)` (see [Overriding a dependency's namespace](#overriding-a-dependencys-namespace)). |
 | `userDataResources?` | Root user data resource definitions made with `defineUserDataResource` (see [User data resources](#user-data-resources)). |
 | `actionTransforms?` | Action transform definitions made with `defineActionTransform` (see [Action transforms](#action-transforms)). |
 | `uiComponents?` | UI component definitions made with `defineUiComponent` (see [UI components](#ui-components)). |
@@ -951,6 +953,7 @@ masterDataResources: [
 | `grnFieldMounts?` | `{ parameterName, mountedResource, keyMappings: [{ grnKeyName, sourceKeyName }] }[]`. Fills the keys of a GRN field from the keys of another master data resource (or dependency resource id). |
 | `grnKeyBindings?` | `{ parameterName, keyName, directive }[]`. Binds one key of a GRN field. |
 | `rowScope?` | `{ kind: "allRows" }`, `{ kind: "matched", ancestor, direction, refType, property }`, or `{ kind: "fkFanout", childType, fkProperty }`. Controls which rows are included under each entry of an ancestor resource. |
+| `overridable?` | The paths of fixed settings of a namespace that dependent packages may override, such as `["receiveNotification.sound"]` (see [Overriding a dependency's namespace](#overriding-a-dependencys-namespace)). |
 
 Build failures specific to resources: a child whose model is not the element model of the array field
 (`arrayElementLocationMismatch`), an array field that holds no model (`arrayElementParentPropertyUnresolved`), an
@@ -2212,6 +2215,7 @@ included. A `file:` path is relative to the declaring package's directory, so re
 | `transformCall(name, args)` | `{ transformPackageId, transformId, transformName, arguments }` of an `actionPropertyTransforms` entry, from arguments keyed by parameter name; `transformName` names the entry in build errors. |
 | `transformProgram(name, args)` | The action program that calls the transform, from arguments keyed by parameter name. |
 | `resourceId("<service>.<Model>")` | A published master data resource id, for external resource links and action transform outputs. |
+| `namespace(service, name?)` | A namespace of the dependency for `overrideNamespace`. Give its name when the dependency has several of the service, or its `id` when it has no fixed name. |
 
 The surface's names are type-checked when the JSON is imported with `resolveJsonModule`. A name the surface does not
 publish throws while the DSL evaluates (`<packageId>'s dependency surface: no type named "X". Published: ...`), so the
@@ -2233,11 +2237,12 @@ Besides names and ids, the surface describes what a dependent needs to use them:
 | `types.<Type>.generatedHandlers` | The classes Unity code generation writes for the rows of the type, judged on the package and its dependencies: `<Type>Handler`, and for a type whose rows a GS2 model lists, `<Type>ListHandler`, `<Type>ListItemHandler` and one `<Type>ListBy<Ref>Handler` per reference it can list by (see [Rows in the game](#rows-in-the-game)). `<Type>` is the type's one generated name, which also starts the class of each of its UI items; an overlay keeps it unless it renames the type ([Item options](#item-options)). `[]` when it writes none: a UI component on the type, or a `UiSource.rowProp` of it, then fails `dsl build` unless your package mounts its overlay of the type with a resource of its own. The element Handlers of an inline schema are not listed. Absent when code generation refuses the type. |
 | `types.<Type>.mountedBy` | `masterData` and `userData`: the GS2 models (`<service>.<Model>`) of this package's own resources mounted on the type, sorted. A type mounted only by a namespace, such as `CurrencyStore` (`money2.Namespace`), gets no Handler. Other packages that overlay the type list their resources in their own surfaces. |
 | `shippedRowsOfDependencyTypes` | The ids of the rows this package ships of a dependency's type it does not declare (`instance(dep.type("<Type>"), ...)`), keyed `<canonicalPackageId>:<canonicalTypeId>` of the type, as its surface entries publish them. |
+| `namespaces.<service>` | The package's own namespaces of the service: `id`, `name` (absent when it is not one fixed text) and `overridable`, the fixed settings a dependent package may override (absent when there are none). Absent from older surfaces. |
 | `usageNotes` | The package's usage notes ([Usage notes](#usage-notes)); absent when it has none. `dsl surfaces` also writes them as `<dir>/<packageId>.md`. |
 | `actionTransformSignatures.<Name>` | `category` (`acquire`, `consume` or `verify`; see the table in [Action transforms](#action-transforms) for where its actions go) and `parameters`: an object keyed by parameter name, in declaration order, whose value is `{ type, required, description? }` (`description` only when the parameter gives one, one text, not per locale), such as `"count": { "type": "int32", "required": true }`. A `ref<T>` parameter takes a row id of `T`. |
 
-A surface written by an older GS2 Studio has neither `propertyDetails` nor `actionTransformSignatures`; `transformCall` and `transformProgram` then fail to compile and
-throw. Write it again with `dsl surfaces`.
+A surface written by an older GS2 Studio has neither `propertyDetails` nor `actionTransformSignatures`, or no
+`namespaces`; `transformCall` and `transformProgram`, or `namespace`, then fail to compile and throw. Write it again with `dsl surfaces`.
 
 `example-gift-shop` reads `surfaces/example-inventory.json`, which `dsl build` wrote for `example-inventory`:
 
@@ -2350,9 +2355,54 @@ throw. Write it again with `dsl surfaces`.
     "inventory.Namespace": "mdr_0NBQC9D3YBB2RANTKJWRS3FA1B",
     "inventory.SimpleInventoryModel": "mdr_17QR9NJ2WDBFWTS2WJKMDP2NXE",
     "inventory.SimpleItemModel": "mdr_05MMRB5P29AYP8MJCVYCTTDQSP"
+  },
+  "namespaces": {
+    "inventory": [
+      {
+        "id": "mdr_0NBQC9D3YBB2RANTKJWRS3FA1B",
+        "name": "Inventory"
+      }
+    ]
   }
 }
 ```
+
+### Overriding a dependency's namespace
+
+`overrideNamespace(dep.namespace(service, name?), settings)` gives settings of a namespace a dependency declares values
+of your own, such as where its log goes. List it in `definePackage({ masterDataOverrides: [...] })`:
+
+```ts
+masterDataOverrides: [
+  overrideNamespace(inventory.namespace("inventory"), {
+    logSetting: {
+      loggingNamespaceId: Bind.static("grn:gs2:{region}:{ownerId}:log:game-log"),
+    },
+  }),
+],
+```
+
+- `settings` has the shape of the namespace's `bindings`, and each value is `Bind.static(...)` or `Bind.null()`. Only the
+  settings you give change: `{ receiveNotification: { sound: ... } }` leaves the rest of `receiveNotification` as the
+  dependency declares it.
+- A setting the dependency leaves unset (`Bind.null()`, `Bind.skip()`, or no binding) can be overridden. One it gives a value can be
+  only when its package lists it in `overridable`, which the surface publishes as `namespaces.<service>[].overridable`.
+- The namespace's `name` and its transaction settings can never be overridden: the dependency's own resources and scripts
+  rely on them.
+- A setting GS2 uses only under a condition needs the condition met too: the inbox sends `receiveNotification.sound` only
+  while `receiveNotification.enableTransferMobileNotification` is `true`, so override both when the dependency has it off.
+- Give the members of an object one by one. `Bind.static({ ... })` for the whole object is refused when the dependency
+  sets any of its members.
+- One package gives a setting. When two packages of a project override the same setting of a namespace, remove it from one.
+- An override that is refused stops the deploy of the package that declares the namespace, rather than deploying the
+  namespace without it. `project check` reports it on the package that wrote it and says what to change.
+- The generated Unity code is the same with and without overrides.
+
+A value is saved in the package as plain text, like every other binding. Do not put a secret in it when the project is in a
+repository others can read.
+
+As the author of a package, list in `overridable` the fixed settings of a namespace that a game may want to choose and the
+package works with whatever their value is. A setting that is not listed stays yours to rely on.
 
 ### A row of another package's type
 
@@ -2536,8 +2586,8 @@ A DSL builds a development build and a release build of its package from one sou
 | `byProfile<T>({ development: T, release: T }): T` | `development` | `release` |
 
 `developmentOnly` goes into any list of `definePackage({ ... })`: `domainTypes`, `instances`, `overlayInstances`,
-`masterDataResources`, `userDataResources`, `actionTransforms`, `delegatedActions`, `uiComponents`, `codeTemplates`,
-usually spread beside the elements of both builds (`[...rows, ...developmentOnly([debugRow])]`), and into a list value of
+`masterDataResources`, `masterDataOverrides`, `userDataResources`, `actionTransforms`, `delegatedActions`, `uiComponents`,
+`codeTemplates`, usually spread beside the elements of both builds (`[...rows, ...developmentOnly([debugRow])]`), and into a list value of
 a row, such as the elements of an inline element list. `byProfile` goes
 wherever a value does: a row value, an overlay's `overrides` or `suppressed`, a binding. Call them while the module
 evaluates or while its package compiles (in a function `actionPropertyTransforms` takes); a DSL that calls neither builds
@@ -2632,6 +2682,8 @@ script, the line and the reason, followed by the line.
 | `resourceDefinitionAttachedTwice` | One `defineMasterDataResource` / `defineUserDataResource` definition included in two places of the resource trees (`resourceKind`, `model`). |
 | `unresolvedParentBinding` | `Source.parent(...)` with no ancestor resource. |
 | `invalidBindingValue` | A malformed or unaccepted binding; `context` says which. |
+| `invalidMasterDataOverride` | An `overrideNamespace(...)` of a package that is not in `dependencies`, a second one of the same namespace, one without settings, or one with a value that is not fixed or a setting that cannot be overridden. Printed as a sentence that says what to do. |
+| `invalidOverridableSetting` | An `overridable` entry on a resource that is no namespace, or that names no fixed setting, one that can never be overridden, or one twice. Printed as a sentence that says what to do. |
 | `invalidModelRef` | `model` given something that is not a catalog model. |
 | `unsupportedTransformParameterType`, `invalidResourceRef`, `resourceRefNotImported` | A transform parameter type a transform cannot take, or an output resource that is not the package's. |
 | `uiComponentTargetTypeUnknown`, `uiComponentTargetTypeInvalidFormat` | A UI component target that is not a type of the package, or not PascalCase. |
@@ -2662,6 +2714,7 @@ script, the line and the reason, followed by the line.
 | `LocalDomainTypeDef`, `OverlayDomainTypeDef`, `DomainTypeDef` | What `defineDomainType` and `defineOverlayDomainType` return. |
 | `InlineElementDef`, `InlineElementReference` | What `defineInlineElement` and `inlineElementOf` return. |
 | `MasterDataResourceDef`, `UserDataResourceDef` | What `defineMasterDataResource` and `defineUserDataResource` return. |
+| `MasterDataOverrideDef`, `DependencyNamespaceRef` | What `overrideNamespace` returns, and the namespace `dependencyPackage(surface).namespace(...)` gives it. |
 | `ActionTransformDef`, `ActionTransformSpec` | What `defineActionTransform` takes and returns. |
 | `ActionTransformOutputSpec`, `ActionTransformDirectOutputSpec`, `ActionTransformDelegationOutputSpec`, `ActionTransformConditionSpec`, `DelegationArgSpec` | An entry of a transform's `outputs`, each of its two kinds, an entry of an output's `conditions`, and a value of a delegation output's `arguments`. Annotate outputs built outside `defineActionTransform`, such as with `flatMap`, with them: there an object literal's `kind` widens to `string`, which `outputs` refuses. |
 | `DelegatedActionDef`, `UiComponentDef` | Delegated action and UI component definitions. |

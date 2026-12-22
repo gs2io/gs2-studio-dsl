@@ -182,7 +182,8 @@ MUST:
 - Refer to anything of another package only through `dependencyPackage(surface)` built from a surface file that
   `dsl surfaces` wrote (or, for a package you build yourself, the `dependency-surface.json` beside its ledger, which
   has the same content): `dep.type(...)`, `dep.overlay(...)`, `dep.typeId(...)`, `dep.propertyId(...)`,
-  `dep.transformId(...)`, `dep.transformCall(...)`, `dep.transformProgram(...)`, `dep.resourceId(...)`. Declare the
+  `dep.transformId(...)`, `dep.transformCall(...)`, `dep.transformProgram(...)`, `dep.resourceId(...)`,
+  `dep.namespace(...)`. Declare the
   dependency in `definePackage({ dependencies: { [dep.packageId]: spec } })`. The spec of a package authored in the same
   project is `"*"`. An installed package has the spec of its source, as the `dependencies` of
   `<project>/packages/<packageId>/package.json` of the package that installed it declare it, range included: a package
@@ -322,6 +323,7 @@ Names and ids:
 | Extend a dependency's type | `defineOverlayDomainType(name, dep.overlay(name), { properties?, actionPropertyTransforms?, ... })` | [Overlay types](REFERENCE.md#overlay-types) |
 | List of structured elements | `defineInlineElement(name, { properties, elementKey?, ... })`, `PT.listOf(PT.inlineElement(schema))`, `inlineElementOf(Host, "listProp")` | [Inline elements](REFERENCE.md#inline-elements) |
 | Configure a GS2 master data model | `defineMasterDataResource({ model: GS2.svc.Model, mount: T, bindings: {...}, children?, arrayChildren? })` | [Master data resources](REFERENCE.md#master-data-resources) |
+| Change a setting of a dependency's namespace (its log, its notifications) | `overrideNamespace(dep.namespace("inbox"), { logSetting: { loggingNamespaceId: Bind.static("grn:...") } })` in `masterDataOverrides: [...]`; only unset settings and those under `namespaces.<service>[].overridable` of the surface | [Overriding a dependency's namespace](REFERENCE.md#overriding-a-dependencys-namespace) |
 | Map GS2 user data to properties | `defineUserDataResource({ model: GS2.svc.Model, linkedMaster?, mount?, bindings: {...}, children? })` | [User data resources](REFERENCE.md#user-data-resources) |
 | Field values | `Bind.*`, `Source.direct(T, "prop")`, `Source.parent(...)`, `transactionSettingV2()` | [Bindings](REFERENCE.md#bindings) |
 | Actions of an action entry | `ActionProgram.transform(transform, [Arg...])`; a dependency's: `dep.transformProgram(name, { count: { kind: "domainProperty", source: Source.parent(Source.direct(T, "count")) } })` | [Action programs and arguments](REFERENCE.md#action-programs-and-arguments) |
@@ -349,6 +351,7 @@ Names and ids:
 | `CLI_DSL_PACKAGE_INVALID` ... `GS2.script.Script "<name>": GS2-Script would not load its script` | The Lua is not Lua 5.1 as GS2-Script reads it, or has `break` outside a loop or `...` outside a vararg function. | Fix the Lua at the line the message prints. The line counts in the script as deployed: the constants' lines (a long table takes a line per entry), then the libs, then the body. |
 | `CLI_DSL_LOAD_FAILED` ... `dependency surface: no type named "X"` (or `no property`, `no ActionTransform`) | The name is not in the surface file, or the surface is stale. | Rerun `dsl surfaces`; use a published name. |
 | `tsc`: `... is not assignable to parameter of type 'never'` on `dep.transformCall` / `dep.transformProgram`, or `CLI_DSL_LOAD_FAILED` ... `publishes no parameters of ActionTransform` | The surface file was written by a GS2 Studio that did not publish transform signatures. | Rerun `dsl surfaces` (and `dsl build` of a dependency you author). |
+| `tsc`: `... is not assignable to parameter of type 'never'` on `dep.namespace`, or `CLI_DSL_LOAD_FAILED` ... `publishes no namespaces` | The surface file was written by a GS2 Studio that did not publish namespaces. | Rerun `dsl surfaces`. |
 | `tsc`: `Object literal may only specify known properties` in a `transformCall` argument, or `ActionTransform "X" has no parameter "y"` / `needs the required parameter "z"` | A wrong or missing parameter name. The message lists the parameters. | Use the names under `actionTransformSignatures.X.parameters` of the surface. |
 | `CLI_DSL_EXPORT_INVALID` | Zero or several built packages exported. | Export exactly one `definePackage({...})` or `.build()` result. |
 | `{"kind":"domainTypeDefinitionNotRegistered",...}`, `{"kind":"invalidInstanceType",...}`, `{"kind":"uiComponentTargetTypeUnknown",...}` | A definition used (in a mount or binding, a row, a UI component) without being listed in `domainTypes: [...]`. | Include it in `definePackage({ domainTypes: [...] })`. |
@@ -654,8 +657,8 @@ a test currency, a sign-in setting for a test account. Keep them in the DSL and 
 never delete them or hand-edit values before a release, and never move their ledger entries to `retired` for it.
 
 - `developmentOnly([...])` holds what exists only in the development build. Spread it into any list of
-  `definePackage({ ... })`: `domainTypes`, `instances`, `overlayInstances`, `masterDataResources`, `userDataResources`,
-  `actionTransforms`, `delegatedActions`, `uiComponents`, `codeTemplates`; or into a list value of a row, such as the
+  `definePackage({ ... })`: `domainTypes`, `instances`, `overlayInstances`, `masterDataResources`,
+  `masterDataOverrides`, `userDataResources`, `actionTransforms`, `delegatedActions`, `uiComponents`, `codeTemplates`; or into a list value of a row, such as the
   elements of an inline element list.
 - `byProfile({ development, release })` chooses a value per build, such as a sign-in setting or a schedule.
 - `dsl build --profile release` builds the release build; without `--profile`, or with `--profile development`, the

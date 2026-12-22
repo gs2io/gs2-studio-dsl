@@ -33,6 +33,10 @@ export type StaticBindingDirective<T = unknown> = {
 	readonly kind: "static";
 	readonly value: T;
 };
+type NullBindingDirective = {
+	readonly __brand: "BindingDirective";
+	readonly kind: "null";
+};
 type RuntimeBindingDirective = {
 	readonly __brand: "BindingDirective";
 } & ({
@@ -66,6 +70,10 @@ type BindingDirective<T = unknown> = StaticBindingDirective<StaticBindingValue<T
 type BindingRecord<S> = {
 	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? BindingDirective<S[K]> : NonNullable<S[K]> extends object ? BindingDirective<S[K]> | BindingRecord<NonNullable<S[K]>> : BindingDirective<S[K]>;
 };
+type FixedBindingDirective<T> = StaticBindingDirective<StaticBindingValue<T>> | NullBindingDirective;
+type FixedBindingRecord<S> = {
+	readonly [K in keyof S & string]?: NonNullable<S[K]> extends readonly unknown[] ? FixedBindingDirective<S[K]> : NonNullable<S[K]> extends object ? FixedBindingDirective<S[K]> | FixedBindingRecord<NonNullable<S[K]>> : FixedBindingDirective<S[K]>;
+};
 type UntypedBindingRecord = {
 	readonly [parameterName: string]: BindingDirective | UntypedBindingRecord | undefined;
 };
@@ -88,8 +96,8 @@ export declare const Bind: {
 	readonly domainProperty: (source: BindingSourceSpec) => RuntimeBindingDirective;
 	readonly domainPropertyKey: (source: BindingSourceSpec, suffix: string) => RuntimeBindingDirective;
 	readonly skip: () => RuntimeBindingDirective;
-	readonly null: () => RuntimeBindingDirective;
-	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Readonly<Record<TName, RuntimeBindingDirective>>>;
+	readonly null: () => NullBindingDirective;
+	readonly nulls: <TName extends string>(...parameterNames: readonly TName[]) => Partial<Readonly<Record<TName, NullBindingDirective>>>;
 	readonly expression: (expression: string) => RuntimeBindingDirective;
 	readonly resourceKey: () => RuntimeBindingDirective;
 	readonly placeholder: (value: string) => RuntimeBindingDirective;
@@ -5533,6 +5541,11 @@ interface MasterDataResourceCommonSpec {
 	readonly resourceLink?: AnyResourceRef | ExternalResourceRefSpec;
 	readonly grnFieldMounts?: readonly GrnFieldMountSpec[];
 	readonly grnKeyBindings?: readonly GrnKeyBindingSpec[];
+	/**
+	 * The fixed settings of a namespace that dependent packages may override, by path such as `receiveNotification.sound`. An
+	 * unset setting (`Bind.null()`) needs no entry.
+	 */
+	readonly overridable?: readonly string[];
 	readonly children?: readonly MasterDataResourceDef[];
 }
 interface MasterDataResourceSpec<S extends Gs2ServiceName = Gs2ServiceName, M extends ModelNameOf<S> = ModelNameOf<S>> extends MasterDataResourceCommonSpec {
@@ -6092,6 +6105,13 @@ interface DependencySurfaceType {
 	/** The package's own resources mounted on the type; other packages that overlay it list theirs in their own surfaces. */
 	readonly mountedBy?: PublishedResourceMounts;
 }
+interface PublishedNamespace {
+	readonly id: string;
+	/** Absent when the name is not one fixed text. */
+	readonly name?: string;
+	/** The settings the package gives a value and still lets dependents override; absent when there are none. */
+	readonly overridable?: readonly string[];
+}
 export interface DependencySurface {
 	readonly schemaVersion: number;
 	readonly packageId: string;
@@ -6103,6 +6123,8 @@ export interface DependencySurface {
 	readonly actionTransformSignatures?: Readonly<Record<string, PublishedTransformSignature>>;
 	/** Use service.modelName coordinates to distinguish resources with the same model name in different services. */
 	readonly masterDataResources: Readonly<Record<string, string>>;
+	/** The namespaces the package declares, by service. Absent from surfaces written before namespaces were published. */
+	readonly namespaces?: Readonly<Record<string, readonly PublishedNamespace[]>>;
 	/** The package's usage notes, Markdown telling an author how to use it. Absent when it has none and from older surfaces. */
 	readonly usageNotes?: string;
 }
@@ -6529,6 +6551,27 @@ export declare function overlayInstance<T extends OverlayDomainTypeDef | Depende
 	readonly overrides?: Partial<InstanceValuesOf<T>>;
 	readonly suppressed?: boolean;
 }): OverlayInstanceSpec;
+type NamespaceServiceName = {
+	[S in Gs2ServiceName]: "Namespace" extends ModelNameOf<S> ? S : never;
+}[Gs2ServiceName];
+/** A namespace a dependency publishes, as `dependencyPackage(surface).namespace(...)` returns it. */
+export interface DependencyNamespaceRef<S extends NamespaceServiceName = NamespaceServiceName> {
+	readonly kind: "dependencyNamespace";
+	readonly packageId: string;
+	readonly resourceId: string;
+	readonly service: S;
+}
+type NamespaceSettings<S extends NamespaceServiceName> = FixedBindingRecord<ModelSchemaOf<S, "Namespace" & ModelNameOf<S>>>;
+export interface MasterDataOverrideDef {
+	readonly kind: "masterDataOverrideDef";
+	readonly target: DependencyNamespaceRef;
+	readonly settings: UntypedBindingRecord;
+}
+/**
+ * Gives settings of a dependency's namespace values of this package's own; every setting left out stays as the dependency
+ * declares it. List it in `definePackage({ masterDataOverrides })`.
+ */
+export declare function overrideNamespace<S extends NamespaceServiceName>(target: DependencyNamespaceRef<S>, settings: NamespaceSettings<S>): MasterDataOverrideDef;
 interface CodeTemplateSnapshotDto {
 	readonly outputFileName: string;
 	readonly templateSource: string;
@@ -6558,6 +6601,8 @@ export interface PackageSpec {
 	readonly overlayInstances?: readonly OverlayInstanceSpec[];
 	readonly delegatedActions?: readonly PackageDelegatedActionSpec[];
 	readonly masterDataResources?: readonly MasterDataResourceDef[];
+	/** Settings this package gives the namespaces of its dependencies, made with `overrideNamespace`. */
+	readonly masterDataOverrides?: readonly MasterDataOverrideDef[];
 	readonly userDataResources?: readonly UserDataResourceDef[];
 	readonly actionTransforms?: readonly ActionTransformDef[];
 	readonly uiComponents?: readonly UiComponentDef[];
@@ -6621,7 +6666,7 @@ export type ScriptSettingOptions = {
 /** Leave region and owner as placeholders so deployment supplies environment-specific coordinates. */
 export declare function scriptGrn(namespaceName: string, scriptName: string): string;
 /** Bind omitted fields explicitly too, so callers get a complete settings block without repeating null bindings. */
-export declare function scriptSetting(options?: ScriptSettingOptions): Required<BindingRecord<ScriptSettingShape>>;
+export declare function scriptSetting(options?: ScriptSettingOptions): Required<FixedBindingRecord<ScriptSettingShape>>;
 /**
  * The items under the development profile and none under the release profile, for the elements a game needs only while it
  * is developed, such as a debug grant or an overlay that accepts fake receipts. Spread it into any list of
@@ -6662,6 +6707,7 @@ type TransformArguments<S, N extends string, K extends string, TSource> = ([
 } : unknown) & {
 	readonly [Key in K]?: TSource;
 };
+type NamespaceServices<S> = "namespaces" extends keyof S ? keyof NonNullable<S[keyof S & "namespaces"]> & NamespaceServiceName : never;
 type InlineListNames<T> = T extends {
 	readonly inlineSchemas?: infer L;
 } ? [
@@ -6681,6 +6727,8 @@ interface DependencyPackage<S extends DependencySurface> {
 	/** Resolve the published action coordinates instead of fabricating one for an unknown method. */
 	delegatedActionTarget<K extends TypeNames<S>>(typeName: K, methodName: DelegatedActionNames<S["types"][K]>): DelegatedActionTarget;
 	resourceId(key: keyof S["masterDataResources"] & string): string;
+	/** A namespace of the dependency for `overrideNamespace`; `name` is needed only when it has several of the service. */
+	namespace<K extends NamespaceServices<S>>(service: K, name?: string): DependencyNamespaceRef<K>;
 	transformId(name: keyof S["actionTransforms"] & string): string;
 	/**
 	 * Arguments are keyed by parameter name. An unknown name or a missing required parameter throws with the published
