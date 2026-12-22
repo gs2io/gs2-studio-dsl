@@ -6109,8 +6109,11 @@ interface PublishedNamespace {
 	readonly id: string;
 	/** Absent when the name is not one fixed text. */
 	readonly name?: string;
-	/** The settings dependents must not override, with everything below each, and why; absent when there are none. */
-	readonly locked?: Readonly<Record<string, LocalizedStringValue>>;
+	/**
+	 * The settings dependents must not override, with everything below each, and why; absent when there are none. A value may be
+	 * `undefined` because TypeScript types a surface's JSON so when two namespaces of a service lock different settings.
+	 */
+	readonly locked?: Readonly<Record<string, LocalizedStringValue | undefined>>;
 }
 export interface DependencySurface {
 	readonly schemaVersion: number;
