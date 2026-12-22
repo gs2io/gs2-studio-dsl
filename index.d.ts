@@ -4714,10 +4714,35 @@ interface SerialKeyAcquireActionSchema {
 	readonly action: string;
 	readonly request: string;
 }
+interface SerialKeyVerifyActionResultSchema {
+	readonly action: string;
+	readonly verifyRequest: string;
+	readonly statusCode?: number;
+	readonly verifyResult?: string;
+}
+interface SerialKeyConsumeActionResultSchema {
+	readonly action: string;
+	readonly consumeRequest: string;
+	readonly statusCode?: number;
+	readonly consumeResult?: string;
+}
+interface SerialKeyAcquireActionResultSchema {
+	readonly action: string;
+	readonly acquireRequest: string;
+	readonly statusCode?: number;
+	readonly acquireResult?: string;
+}
+interface SerialKeyTransactionResultSchema {
+	readonly transactionId: string;
+	readonly verifyResults?: readonly unknown[];
+	readonly consumeResults?: readonly unknown[];
+	readonly acquireResults?: readonly unknown[];
+}
 interface SerialKeyCampaignModelSchema {
 	readonly name: string;
 	readonly metadata?: string;
 	readonly enableCampaignCode?: boolean;
+	readonly acquireActions?: readonly TransactionAcquireActionSchema[];
 }
 interface SerialKeyLockoutSettingSchema {
 	readonly maxFailedAttempts: number;
@@ -4755,6 +4780,10 @@ interface SerialKeyModelRegistry {
 	IssueJob: SerialKeyIssueJobSchema;
 	SerialKey: SerialKeySerialKeySchema;
 	AcquireAction: SerialKeyAcquireActionSchema;
+	VerifyActionResult: SerialKeyVerifyActionResultSchema;
+	ConsumeActionResult: SerialKeyConsumeActionResultSchema;
+	AcquireActionResult: SerialKeyAcquireActionResultSchema;
+	TransactionResult: SerialKeyTransactionResultSchema;
 	CampaignModel: SerialKeyCampaignModelSchema;
 	LockoutSetting: SerialKeyLockoutSettingSchema;
 	LogSetting: SerialKeyLogSettingSchema;
@@ -9148,6 +9177,22 @@ export declare const GS2: {
 		readonly AcquireAction: {
 			readonly service: "serialKey";
 			readonly modelName: "AcquireAction";
+		};
+		readonly VerifyActionResult: {
+			readonly service: "serialKey";
+			readonly modelName: "VerifyActionResult";
+		};
+		readonly ConsumeActionResult: {
+			readonly service: "serialKey";
+			readonly modelName: "ConsumeActionResult";
+		};
+		readonly AcquireActionResult: {
+			readonly service: "serialKey";
+			readonly modelName: "AcquireActionResult";
+		};
+		readonly TransactionResult: {
+			readonly service: "serialKey";
+			readonly modelName: "TransactionResult";
 		};
 		readonly CampaignModel: {
 			readonly service: "serialKey";
