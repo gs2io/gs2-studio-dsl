@@ -9635,6 +9635,13 @@ export declare const GS2: {
 		};
 	};
 };
+/**
+ * Stands for the secret `name` in a string value of a row, such as a sign-in provider's private key. The project's files, the
+ * deploy template and the generated code hold the name only; whoever deploys gives the value. It must be the whole value: a
+ * template with one inside a longer text is refused. Throws when `name` is not capital letters, digits and `_` starting with a
+ * letter.
+ */
+export declare function secret(name: string): string;
 interface TransactionSettingV2Shape {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;

@@ -35,8 +35,9 @@ If you are an LLM coding agent, read [LLM.md](LLM.md) first.
 22. [The id ledger](#the-id-ledger)
 23. [Building with dsl build](#building-with-dsl-build)
 24. [Build profiles](#build-profiles)
-25. [Validation error kinds](#validation-error-kinds)
-26. [Exported types](#exported-types)
+25. [Secrets](#secrets)
+26. [Validation error kinds](#validation-error-kinds)
+27. [Exported types](#exported-types)
 
 ## Concepts
 
@@ -2406,8 +2407,8 @@ masterDataOverrides: [
   namespace without it. `project check` reports it on the package that wrote it and says what to change.
 - The generated Unity code is the same with and without overrides.
 
-A value is saved in the package as plain text, like every other binding. Do not put a secret in it when the project is in a
-repository others can read.
+A value is saved in the package as plain text, like every other binding. Give a secret as `Bind.static(secret("<NAME>"))`
+([Secrets](#secrets)), which saves its name only.
 
 As the author of a package, lock the settings of a namespace that your package breaks without, and leave the rest open: a game
 can then choose what you did not think of. Lock a script setting that calls a script of your own, a value a check of yours rests
@@ -2677,6 +2678,42 @@ development-only type, and the next development build generates the same files w
 development-only class goes behind a scripting define symbol, set in the Unity project's Player Settings (which the
 Editor compiles with too) while the project holds the release build's code. Build every DSL of a
 project with the same profile, as a DSL reads its dependencies' surfaces as their last builds wrote them.
+
+## Secrets
+
+`secret(name: string): string` stands for a value kept outside the project, such as a sign-in provider's private key. The
+project's files, the deploy template and the generated code hold the text `{{secret:<name>}}` or the name; the value goes to
+GS2 beside the template when the package is deployed.
+
+- `name` is capital letters, digits and `_`, starting with a letter, at most 128 characters. Any other name throws while the
+  DSL is evaluated.
+- It goes wherever a string value of a GS2 resource does: a row value of a `.masterData()` property, an overlay's
+  `overrides`, `Bind.static(secret("<NAME>"))`. It must be the whole value: `project check` reports, and deploy refuses, one
+  inside a longer text.
+- The template declares each secret under `Parameters` and refers to it with `!Parameter <NAME>`. One name is one value
+  within a stack, and a deploy of several stacks gives the same value to each stack that uses the name.
+- The value is not checked before the deploy; GS2 refuses one it cannot use. The release checks take a `secret(...)` for a
+  setting that no longer holds its placeholder, and warn about a credential written as its value: a sign-in's
+  `clientSecret` and `applePrivateKeyPem`, the App Store's `privateKeyPem` and `sharedSecretKey`, and GS2-Log's
+  `gcpCredentialJson` and `awsSecretAccessKey`.
+
+`deploy up`, `deploy sync` and `sync` take each value from one of:
+
+| Source | Holds |
+| --- | --- |
+| `GS2_SECRET_<NAME>` in the environment | The value of the secret `<NAME>`. |
+| `--secrets-file <path>`, or the path in `GS2_SECRETS_FILE` | A JSON object `{ "<NAME>": "<value>" }`, in a regular file only its owner can read (mode 600). Line breaks are written `\n`. Names no template uses are ignored. |
+
+No option takes a value itself, as other programs can read a command line. A secret given in both places is refused
+(`CLI_SECRET_SOURCE_AMBIGUOUS`), and so is an empty value (`CLI_SECRET_EMPTY`).
+
+A secret given nowhere keeps the value GS2 holds from the stack's last successful deploy. When GS2 holds none, nothing is
+sent (`CLI_SECRET_REQUIRED`, naming each stack and secret); `deploy sync --dry-run` lists them without sending. A new value
+counts as a change, so `deploy sync` sends the stack for it alone. With `--sandbox` every secret is `dummy`, whatever is given.
+
+In GS2 Studio, the review before a deploy lists the secrets of the packages it sends, says for each whether a value is
+needed or the previous one is used, and takes a value typed or loaded from a file. It is held while the review is open and
+is not saved.
 
 ## Validation error kinds
 

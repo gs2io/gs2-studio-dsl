@@ -320,6 +320,7 @@ Names and ids:
 | Rows a dependency's type needs from the project | `instance(dep.type("<Type>"), id, values)` in `instances: [...]` | [Instances](REFERENCE.md#instances) |
 | Change a row a dependency ships | `overlayInstance(type, sourceInstanceId, { overrides?, suppressed? })` in `overlayInstances: [...]` | [Instances](REFERENCE.md#instances) |
 | Keep a setting out of the released game | `developmentOnly([...])` in any list of `definePackage`, `byProfile({ development, release })` for a value; `dsl build --profile release` builds the release build | [Build profiles](REFERENCE.md#build-profiles), section 11 |
+| Give GS2 a secret, such as a sign-in provider's private key | `secret("APPLE_PRIVATE_KEY")` as the whole value; the DSL and the project hold the name only, and whoever deploys gives the value | [Secrets](REFERENCE.md#secrets), section 12 |
 | Extend a dependency's type | `defineOverlayDomainType(name, dep.overlay(name), { properties?, actionPropertyTransforms?, ... })` | [Overlay types](REFERENCE.md#overlay-types) |
 | List of structured elements | `defineInlineElement(name, { properties, elementKey?, ... })`, `PT.listOf(PT.inlineElement(schema))`, `inlineElementOf(Host, "listProp")` | [Inline elements](REFERENCE.md#inline-elements) |
 | Configure a GS2 master data model | `defineMasterDataResource({ model: GS2.svc.Model, mount: T, bindings: {...}, children?, arrayChildren? })` | [Master data resources](REFERENCE.md#master-data-resources) |
@@ -350,6 +351,9 @@ Names and ids:
 | `CLI_DSL_LOAD_FAILED` ... `which a DSL cannot import` | An import other than the published modules, relative `.ts`, `.json` or `?raw` files. | Remove it; inline the code or copy the file into the DSL directory. |
 | `CLI_DSL_LOAD_FAILED` ... `luaScript: the marker "X" occurs 0 times in the libs and body` (or `2 times`), or `luaLiteral: ... which Lua cannot hold` | A `replace` marker missing from the Lua or written twice, or a constant's value Lua cannot hold as written (`undefined`, `NaN`, `null` in a list). | Fix the marker in the `.lua` file, or the value as the message says. |
 | `CLI_DSL_PACKAGE_INVALID` ... `GS2.script.Script "<name>": GS2-Script would not load its script` | The Lua is not Lua 5.1 as GS2-Script reads it, or has `break` outside a loop or `...` outside a vararg function. | Fix the Lua at the line the message prints. The line counts in the script as deployed: the constants' lines (a long table takes a line per entry), then the libs, then the body. |
+| `CLI_DSL_LOAD_FAILED` ... `secret: "x" is not a secret's name` | `secret(...)` was given something other than a name of capital letters, digits and `_`, perhaps the value itself. | Write a name, such as `secret("APPLE_PRIVATE_KEY")`; the value is given when deploying (section 12). |
+| `[error] ... holds a secret's reference inside a longer text or with a name GS2 does not take` | A `secret(...)` joined to other text, such as in a template string or a Lua constant. | Make the property's whole value `secret("NAME")`; put the whole text into the secret when GS2 needs more around it. |
+| `CLI_SECRET_REQUIRED` from `deploy up`, `deploy sync` or `sync` | GS2 holds no value of a secret yet, and none was given. Nothing was sent. | Ask the user to give the values the message names (section 12); never make one up. |
 | `CLI_DSL_LOAD_FAILED` ... `dependency surface: no type named "X"` (or `no property`, `no ActionTransform`) | The name is not in the surface file, or the surface is stale. | Rerun `dsl surfaces`; use a published name. |
 | `tsc`: `... is not assignable to parameter of type 'never'` on `dep.transformCall` / `dep.transformProgram`, or `CLI_DSL_LOAD_FAILED` ... `publishes no parameters of ActionTransform` | The surface file was written by a GS2 Studio that did not publish transform signatures. | Rerun `dsl surfaces` (and `dsl build` of a dependency you author). |
 | `tsc`: `... is not assignable to parameter of type 'never'` on `dep.namespace`, or `CLI_DSL_LOAD_FAILED` ... `publishes no namespaces` | The surface file was written by a GS2 Studio that did not publish namespaces. | Rerun `dsl surfaces`. |
@@ -720,8 +724,9 @@ The same two functions keep a dependency's settings out of the release build, in
   (`clientId`, `clientSecret` and `doneEndpointUrl`, and for `apple` also `appleTeamId`, `appleKeyId` and
   `applePrivateKeyPem`), such as `overlayInstance(identity.type("TakeOverSetting"), "google", { overrides: { clientId:
   byProfile({ development: "<development client id>", release: "<release client id>" }), ... } })`; the release checks
-  refuse a placeholder left in any of them. Suppress the row (`{ suppressed: true }`) of a sign-in the game does not
-  offer.
+  refuse a placeholder left in any of them. `clientSecret` and `applePrivateKeyPem` are secrets: give them
+  `secret("<NAME>")` (section 12), never the value, which the release checks warn about. Suppress the row
+  (`{ suppressed: true }`) of a sign-in the game does not offer.
 
 Rules:
 
@@ -757,3 +762,45 @@ Test data on a development GS2 project is not a development-only setting. To giv
 experience, run `"<GS2 Studio>" dev seed` (see `"<GS2 Studio>" guide`), which runs an acquire action with the developer's
 account; do not add a debug exchange or grant to the DSL for it. Add development-only elements only for what the game
 itself does during development, such as a debug menu testers use.
+
+## 12. Secrets
+
+A value that must not be read by whoever can read the project, such as a sign-in provider's private key or client
+secret, stays out of the DSL: write `secret("<NAME>")` where the value goes, for example
+`overlayInstance(identity.type("TakeOverSetting"), "apple", { overrides: { applePrivateKeyPem:
+secret("APPLE_PRIVATE_KEY"), ... } })`. The project's files, the deploy templates and the generated code then hold the
+name only, and GS2 gets the value from whoever deploys.
+
+MUST:
+
+- Use `secret(...)` for every such value. A plain string, `Bind.static("<value>")`, a `?raw` or `.json` import and a Lua
+  constant all save the value in the project as plain text.
+- Make it the whole value of a string property or of a `Bind.static(...)`: not joined to other text, and not in a
+  script.
+- Name it with capital letters, digits and `_`, starting with a letter. Rows and packages that use the same name get
+  the same value in one deploy, so give different values different names.
+- Give it only to properties GS2 reads (`.masterData()`). A property the client shows or uses (`.assetDelivery()`)
+  gets the reference as text, not the value.
+- Tell the user which secrets a deploy needs, by name, and what each one is.
+
+MUST NOT:
+
+- Ask the user to paste a value into the conversation, or read, print or write one yourself, the secrets file and the
+  `GS2_SECRET_...` variables included.
+- Put a made-up or placeholder value in to get a deploy through; stop and tell the user what is missing.
+- Use `secret(...)` for what is no secret (client IDs, team IDs, URLs, public keys): those stay readable in the DSL.
+
+The user gives the values when deploying, in one of these ways:
+
+- In the environment of the command: `GS2_SECRET_<NAME>`, such as `GS2_SECRET_APPLE_PRIVATE_KEY`.
+- In a JSON file `{ "<NAME>": "<value>" }` outside the project and the DSL directory, readable by the user only (mode
+  600), whose path goes to `--secrets-file` or `GS2_SECRETS_FILE`. You may pass its path; do not open it.
+- In GS2 Studio's deploy review, under Secrets, typed or loaded from a file.
+
+GS2 keeps the values of a stack's last successful deploy, so later deploys need none, and you can run them yourself.
+Another GS2 project, such as the one players use, holds none until its first deploy: give it its own values under the
+same names, without `byProfile`. To replace a value, the user gives the new one in the next deploy, which sends the stack even
+when nothing else changed. A sandbox gets `dummy` for every secret, never a value.
+
+When you find a secret already written in the DSL or the project, replace it with `secret(...)` and tell the user:
+taking it out does not take it out of the version control history, so they should have it reissued.
