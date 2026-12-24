@@ -6147,6 +6147,10 @@ interface DependencyOverlayOptions<TPublished extends Readonly<Record<string, st
 	readonly singleEntryRowId?: string;
 	/** Overlay sources expose their additions only; inherited names must be read from the surface that declares them. */
 	readonly publishedProperties?: TPublished;
+	/** What the surface tells of each published property; absent for a surface written before property details were published. */
+	readonly publishedPropertyDetails?: Readonly<Record<string, PublishedPropertyDetail>>;
+	/** The types of the dependency its published properties refer to, by the name their details write in `ref<...>`. */
+	readonly publishedRefTargets?: Readonly<Record<string, DependencyOverlaySource>>;
 	/** Carry structural action targets so component buttons can be authored by method name. */
 	readonly publishedDelegatedActions?: Readonly<Record<string, DelegatedActionTarget>>;
 	readonly publishedInlineSchemas?: Readonly<Record<string, PublishedInlineElementSchema>>;
@@ -6261,9 +6265,7 @@ interface DomainTypeTransformArgumentDef<TName extends string = string> {
 	readonly parameterName: string;
 	readonly source: DomainTypeTransformArgumentSourceDef<TName>;
 }
-interface OverlayActionPropertyTransformDef<TName extends string = string> {
-	readonly targetProperty: TName;
-	readonly mode?: "replace" | "append";
+interface TransformCallDef<TName extends string> {
 	/** Local transform handle (or thunk) or dependency transform coordinates. */
 	readonly transform?: LazyActionTransformRef;
 	readonly transformPackageId?: string;
@@ -6272,6 +6274,34 @@ interface OverlayActionPropertyTransformDef<TName extends string = string> {
 	readonly transformName?: string;
 	readonly arguments: readonly DomainTypeTransformArgumentDef<TName>[];
 }
+/** Holds when the row's `property` compares to `value`; a property the row leaves unset holds for no operator. */
+export interface ActionCallConditionDef<TName extends string = string> extends Omit<ActionTransformConditionSpec, "sourceParameter"> {
+	readonly property: TName;
+}
+/** One of several calls attached to one action property; a row whose values miss a condition of `when` gets none of its actions. */
+export interface ActionCallDef<TName extends string = string> extends TransformCallDef<TName> {
+	readonly when?: readonly ActionCallConditionDef<TName>[];
+}
+interface ActionPropertyTargetDef<TName extends string> {
+	readonly targetProperty: TName;
+	readonly mode?: "replace" | "append";
+}
+interface SingleActionPropertyTransformDef<TName extends string = string> extends ActionPropertyTargetDef<TName>, TransformCallDef<TName> {
+	readonly calls?: undefined;
+	readonly name?: undefined;
+	readonly when?: undefined;
+}
+interface ActionPropertyCallsDef<TName extends string = string> extends ActionPropertyTargetDef<TName> {
+	/** The name of the transform the build writes; the type's name followed by the property's when left out. */
+	readonly name?: string;
+	readonly calls: readonly ActionCallDef<TName>[];
+	readonly transform?: undefined;
+	readonly transformPackageId?: undefined;
+	readonly transformId?: undefined;
+	readonly arguments?: undefined;
+	readonly when?: undefined;
+}
+type OverlayActionPropertyTransformDef<TName extends string = string> = SingleActionPropertyTransformDef<TName> | ActionPropertyCallsDef<TName>;
 interface SortSpec<TKey extends string = string> {
 	readonly key: TKey | "id" | null;
 	readonly direction?: SortDirection;

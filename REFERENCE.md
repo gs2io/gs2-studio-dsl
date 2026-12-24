@@ -676,7 +676,7 @@ Inherited properties are addressed by the names the dependency publishes, for ex
 | `localizedProperties?` | Display metadata for added properties and `id`. An inherited property keeps its source's; a key naming one fails. |
 | `sort?` | `{ key: propertyName \| null, direction?: "asc" \| "desc" }`. Without it, the overlay keeps the dependency's order, as does the overlay that `defineUiComponent`, `delegatedActions`, `UiCond.rowElement` and `UiSource.rowProp` create for a dependency type (`types.<Type>.sort` of the surface). It replaces that order; `{ key: null }` with `"asc"` is the same as no `sort`. |
 | `compositeKey?` | `{ kind: "inherit" }`, `{ kind: "suppress" }`, or `{ kind: "override", members: [...names] }`. |
-| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets each package that overlays the type add its own transform to the same action. One overlay attaches one transform per property in either mode (a second fails with `duplicateActionPropertyTransformTarget`): to add several actions, define one transform in this package whose delegation outputs call each of them ([Bundling several actions](#bundling-several-actions)) and attach that one. `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
+| `actionPropertyTransforms?` | Transform calls attached to an action property of the type: `{ targetProperty, mode?: "replace" \| "append", transform, arguments }` for a transform of this package (its `ActionTransformDef` or `() => transform`), or `{ targetProperty, mode?, transformPackageId, transformId, arguments }` for a dependency's. `mode` defaults to `"replace"`; `"append"` lets each package that overlays the type add its own transform to the same action. One overlay writes one entry per property in either mode (a second fails with `duplicateActionPropertyTransformTarget`): to add several actions, give the entry `calls`, `{ targetProperty, mode?, name?, calls: [{ when?, transform, arguments }, ...] }` ([Several calls on one property](#several-calls-on-one-property)). `arguments` is `{ parameterName, source }[]`, where `source` is `{ kind: "static", value }`, `{ kind: "domainProperty", propertyName }`, `{ kind: "actionLiteral", value }`, `{ kind: "placeholder", value }` or a nested `{ kind: "actionTransformRef", invocation }`. For a dependency's transform, write `{ targetProperty, mode, ...dep.transformCall(name, { <parameter>: source }) }`. The field also takes a function of `prop` that returns the entries (`prop => [...]`); `prop("x")` is `{ kind: "domainProperty", propertyName: "x" }`, and `tsc` reports a wrong `"x"` on that literal ([Property names are type-checked](#property-names-are-type-checked)). `dsl build` refuses a top-level argument the transform does not declare, one named twice, and a missing required one. |
 | `delegatedActions?` | `{ [methodName]: DelegatedActionDef }`, as [delegated actions](#delegated-actions). |
 | `renamedInheritedProperties?` | `Record<string, string>`; not covered by this reference. |
 
@@ -820,6 +820,62 @@ export const exampleGiftSale = definePackage({
   ],
 });
 ```
+
+### Several calls on one property
+
+An entry with `calls` adds the actions of each call, in order. `example-box-stocks` adds two costs to the same `GiftBox`,
+each only to the boxes whose row sets it:
+
+```ts
+// A box costs a key when its row names one, and tickets when its row sets how many. A box that sets neither costs
+// only its price.
+const GiftBox = defineOverlayDomainType("GiftBox", giftSale.overlay("GiftBox"), {
+  properties: {
+    boxKey: PT.ref(BoxKey).assetDelivery(),
+    tickets: PT.int32().assetDelivery(),
+  },
+  actionPropertyTransforms: prop => [
+    {
+      targetProperty: "cost",
+      mode: "append",
+      calls: [
+        {
+          when: [{ property: "boxKey", operator: "neq", value: "" }],
+          transform: keys.consume,
+          arguments: [
+            { parameterName: "item", source: prop("boxKey") },
+            { parameterName: "count", source: { kind: "static", value: 1 } },
+          ],
+        },
+        {
+          when: [{ property: "tickets", operator: "gt", value: 0 }],
+          transform: tickets.consume,
+          arguments: [
+            { parameterName: "item", source: { kind: "static", value: "festival" } },
+            { parameterName: "count", source: prop("tickets") },
+          ],
+        },
+      ],
+    },
+  ],
+});
+```
+
+| Field | Records |
+| --- | --- |
+| `calls` | Each call is a transform of this package (`transform`) or of a dependency (`...dep.transformCall(name, args)`) with its `arguments`, as in an entry without `calls`. The source of an argument is `{ kind: "static", value }` or a property of the row (`prop("x")`); another source fails with `invalidActionCalls`. |
+| `calls[].when?` | `{ property, operator, value }[]`: a row gets the call's actions only when each `property` of the row compares to its `value`, by the rules of an output's `conditions` ([Action transforms](#action-transforms)). A property the row leaves unset meets no condition, `neq` included. Without `when`, every row gets them. |
+| `name?` | The name of the transform the build writes for the entry; the type's name followed by the property's when left out (`GiftBoxCost`). To replace a transform you wrote yourself with `calls` and keep its id, give its name here and take it out of `actionTransforms`. |
+
+The build writes the calls as one transform of this package, so GS2 Studio lists that transform (and shows its calls
+on the property while nothing else invokes it), its id is in the
+ledger as `transform:<name>`, and its name must differ from the package's other transforms. `when` and `prop` read the
+overlay's own properties, `id`, and the inherited ones that hold a number, a string, a bool, a timestamp, an enum or a
+`ref` whose type the surface writes without a package (`ref<Type>`). For another inherited property, such as a
+`ref<other-package:Type>`, or to attach the same calls to several types, define the transform
+yourself ([Bundling several actions](#bundling-several-actions)).
+
+### Sources of a dependency's transform
 
 `dep.transformCall(name, args)` takes one source per parameter name:
 
@@ -979,6 +1035,114 @@ userDataResources: [
     },
   }),
 ],
+```
+
+A package whose types each need an inventory of their own can write the item model, the inventory, the user data and the
+transforms once, as a function of the type. `example-box-stocks` makes two SimpleInventories of one namespace this way;
+list what the function returns in the package as you would list definitions written out:
+
+```ts
+/**
+ * A GS2-Inventory SimpleInventory that holds how many of each row of `type` a player owns, read into the type's `count`,
+ * and the transforms that grant and consume a row of it.
+ */
+function simpleInventory(type: LocalDomainTypeDef) {
+  const item = defineMasterDataResource({
+    model: GS2.inventory.SimpleItemModel,
+    mount: type,
+    bindings: { name: Bind.domainProperty(Source.direct(type, "id")) },
+  });
+  const key = {
+    namespaceName: OutputMap.resourceKey(),
+    inventoryName: OutputMap.resourceKey(),
+    userId: OutputMap.placeholder("#{userId}"),
+  };
+  const parameters = { item: { type: PT.ref(type) }, count: { type: PT.int32() } };
+  return {
+    inventory: defineMasterDataResource({
+      model: GS2.inventory.SimpleInventoryModel,
+      bindings: { name: Bind.static(type.name) },
+      arrayChildren: { simpleItemModels: [item] },
+    }),
+    owned: defineUserDataResource({
+      model: GS2.inventory.SimpleItem,
+      linkedMaster: item,
+      bindings: {
+        count: Bind.domainProperties([Source.direct(type, "count")]),
+        itemName: Bind.skip(),
+        userId: Bind.skip(),
+      },
+    }),
+    acquire: defineActionTransform(`Acquire${type.name}`, {
+      category: "acquire",
+      parameters,
+      outputs: [
+        {
+          kind: "direct",
+          actionName: "Gs2Inventory:AcquireSimpleItemsByUserId",
+          resource: item,
+          parameterMappings: {
+            ...key,
+            "acquireCounts[0].itemName": OutputMap.parameter("item"),
+            "acquireCounts[0].count": OutputMap.parameter("count"),
+          },
+        },
+      ],
+    }),
+    consume: defineActionTransform(`Consume${type.name}`, {
+      category: "consume",
+      parameters,
+      outputs: [
+        {
+          kind: "direct",
+          actionName: "Gs2Inventory:ConsumeSimpleItemsByUserId",
+          resource: item,
+          parameterMappings: {
+            ...key,
+            "consumeCounts[0].itemName": OutputMap.parameter("item"),
+            "consumeCounts[0].count": OutputMap.parameter("count"),
+          },
+        },
+      ],
+    }),
+  };
+}
+
+const BoxKey = defineDomainType("BoxKey", {
+  properties: { count: PT.int64().userData().required() },
+  localizedDisplay: text("Box key", "A key that opens some of the gift boxes."),
+});
+const Ticket = defineDomainType("Ticket", {
+  properties: { count: PT.int64().userData().required() },
+  localizedDisplay: text("Ticket", "A ticket some of the gift boxes cost."),
+});
+
+const keys = simpleInventory(BoxKey);
+const tickets = simpleInventory(Ticket);
+```
+
+```ts
+export const exampleBoxStocks = definePackage({
+  id: "example-box-stocks",
+  version: "0.0.1",
+  display: text("Box stocks", "Keys and tickets that open gift boxes."),
+  dependencies: { [giftSale.packageId]: "*" },
+  domainTypes: [BoxKey, Ticket, GiftBox],
+  masterDataResources: [
+    defineMasterDataResource({
+      model: GS2.inventory.Namespace,
+      bindings: { name: Bind.static("BoxStocks") },
+      children: [keys.inventory, tickets.inventory],
+    }),
+  ],
+  userDataResources: [keys.owned, tickets.owned],
+  actionTransforms: [keys.acquire, keys.consume, tickets.acquire, tickets.consume],
+  instances: [instance(BoxKey, "gold", {}), instance(Ticket, "festival", {})],
+  // The gift shop's own box costs a gold key and two tickets besides its price.
+  overlayInstances: [
+    overlayInstance(GiftBox, "starter", { overrides: { boxKey: "gold", tickets: 2 } }),
+  ],
+});
 ```
 
 | Field | Records |
@@ -1530,9 +1694,9 @@ A local resource referred to by an output must be part of the package (`unresolv
 
 ### Bundling several actions
 
-An overlay attaches one transform to an action property (`actionPropertyTransforms` in [Overlay types](#overlay-types)),
-so actions that go together, such as the rewards of one bonus, go in one transform whose delegation outputs call the
-transform of each action. A condition on each output leaves out the actions a row does not use: `gt 0` for a count and
+To add several actions to one property of one type, write `calls`
+([Several calls on one property](#several-calls-on-one-property)). For actions that several types or packages add
+together, such as the rewards of one bonus, define one transform whose delegation outputs call the transform of each action. A condition on each output leaves out the actions a row does not use: `gt 0` for a count and
 `neq ""` for an optional row id. `example-gift-sale`'s `GrantBonus` grants coins and an item through
 `example-inventory`'s `AcquireItem`; called with `coins` 0 and no `item`, it produces no action:
 
@@ -2721,7 +2885,7 @@ is not saved.
 type, property, resource or component involved. A `restoreFailure` is printed as its plain message, and a property name
 that resolves to nothing (`unresolvedPropertySlot`, `uiComponentUnknownProperty`) as
 `<where>: "<name>" is not a property of "<Type>" (properties: ...)`. `duplicateActionPropertyTransformTarget` is printed
-as a sentence that names the transforms and says how to combine them, and `luaScriptSyntax` as a sentence that names the
+as a sentence that names the transforms and says how to combine them, `invalidActionCalls` as one that says what to write instead, and `luaScriptSyntax` as a sentence that names the
 script, the line and the reason, followed by the line.
 
 | Kind | Cause |
@@ -2732,7 +2896,8 @@ script, the line and the reason, followed by the line.
 | `reservedPropertyName` | A property named `id`. |
 | `duplicateDomainTypeName`, `duplicatePropertyName` | Two types, or two properties of one type, share a name. |
 | `duplicateOverlaySource` | Two overlays of the same source type. |
-| `duplicateActionPropertyTransformTarget` | An overlay attaches two transforms to one property (`targetProperty`, `transformNames`), whatever their `mode`. Define one transform in this package whose delegation outputs call each of them and attach that one. |
+| `duplicateActionPropertyTransformTarget` | An overlay attaches two transforms to one property (`targetProperty`, `transformNames`), whatever their `mode`. Write them as the `calls` of one entry ([Several calls on one property](#several-calls-on-one-property)). |
+| `invalidActionCalls` | An entry's `calls` that cannot be written as one transform (`reason`): `targetProperty` holds no actions, the entry has `when`, `name` or a transform where no call reads it, a dependency's transform is called by id instead of `dep.transformCall(...)`, a call's arguments are not its transform's, an argument's source is neither a property nor static, an inherited property is of a type `calls` cannot read, or the dependency's surface does not tell its type. |
 | `domainTypeDefinitionNotRegistered` | A definition used without being listed in `domainTypes`; `context` says where it was used. |
 | `invalidRefTarget` | `PT.ref(...)` names a type the package does not include. |
 | `invalidInstanceType` | A row of a type the package does not declare. |
@@ -2789,6 +2954,7 @@ script, the line and the reason, followed by the line.
 | `MasterDataResourceDef`, `UserDataResourceDef` | What `defineMasterDataResource` and `defineUserDataResource` return. |
 | `MasterDataOverrideDef`, `DependencyNamespaceRef` | What `overrideNamespace` returns, and the namespace `dependencyPackage(surface).namespace(...)` gives it. |
 | `ActionTransformDef`, `ActionTransformSpec` | What `defineActionTransform` takes and returns. |
+| `ActionCallDef<N>`, `ActionCallConditionDef<N>` | An entry of `calls` and an entry of its `when` ([Several calls on one property](#several-calls-on-one-property)); `N` is the property names they may read. |
 | `ActionTransformOutputSpec`, `ActionTransformDirectOutputSpec`, `ActionTransformDelegationOutputSpec`, `ActionTransformConditionSpec`, `DelegationArgSpec` | An entry of a transform's `outputs`, each of its two kinds, an entry of an output's `conditions`, and a value of a delegation output's `arguments`. Annotate outputs built outside `defineActionTransform`, such as with `flatMap`, with them: there an object literal's `kind` widens to `string`, which `outputs` refuses. |
 | `DelegatedActionDef`, `UiComponentDef` | Delegated action and UI component definitions. |
 | `AuthoredInstanceSpec`, `OverlayInstanceSpec`, `InstanceValues` | Instance definitions and value records. |

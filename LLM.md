@@ -329,7 +329,9 @@ Names and ids:
 | Map GS2 user data to properties | `defineUserDataResource({ model: GS2.svc.Model, linkedMaster?, mount?, bindings: {...}, children? })` | [User data resources](REFERENCE.md#user-data-resources) |
 | Field values | `Bind.*`, `Source.direct(T, "prop")`, `Source.parent(...)`, `transactionSettingV2()` | [Bindings](REFERENCE.md#bindings) |
 | Actions of an action entry | `ActionProgram.transform(transform, [Arg...])`; a dependency's: `dep.transformProgram(name, { count: { kind: "domainProperty", source: Source.parent(Source.direct(T, "count")) } })` | [Action programs and arguments](REFERENCE.md#action-programs-and-arguments) |
-| Add a dependency's transform to an inherited action property | `actionPropertyTransforms: prop => [{ targetProperty, mode: "append", ...dep.transformCall(name, { count: prop("price") }) }]`. One transform per property per overlay, whatever the mode: to add several actions, attach one transform of this package whose delegation outputs call them | [Overlay types](REFERENCE.md#overlay-types), [Bundling several actions](REFERENCE.md#bundling-several-actions) |
+| Add a dependency's transform to an inherited action property | `actionPropertyTransforms: prop => [{ targetProperty, mode: "append", ...dep.transformCall(name, { count: prop("price") }) }]`. One entry per property per overlay, whatever the mode | [Overlay types](REFERENCE.md#overlay-types) |
+| Add several actions to one action property, some only to the rows that meet a condition | `{ targetProperty, mode: "append", calls: [{ when: [{ property: "kind", operator: "eq", value: "pity" }], ...dep.transformCall(name, args) }, { transform: Local, arguments: [...] }] }` | [Several calls on one property](REFERENCE.md#several-calls-on-one-property) |
+| Give several types a SimpleInventory each | One function of the type that returns the item model, the inventory, the user data and the transforms | [User data resources](REFERENCE.md#user-data-resources) |
 | A row of another package's type (a `ref<pkg:Type>` value) | Declare that package too, `instance(other.type("<Type>"), id, values)`, pass the row id | [A row of another package's type](REFERENCE.md#a-row-of-another-packages-type) |
 | Produce GS2 actions from parameters | `defineActionTransform(name, { category, parameters, outputs })` + `OutputMap.*`; outputs built with `flatMap` or in a helper are typed `ActionTransformOutputSpec[]` | [Action transforms](REFERENCE.md#action-transforms) |
 | A method that runs a GS2 action | `delegatedActions: { Method: { targetActionKey, targetResource } }` on the type, or `definePackage({ delegatedActions: [{ target, methodName, action: { targetActionKey, targetResource } }] })` | [Delegated actions](REFERENCE.md#delegated-actions) |
@@ -721,8 +723,9 @@ The same two functions keep a dependency's settings out of the release build, in
   in a currency type the release build leaves out keeps the release build from being sent.
 - A sign-in setting whose values differ, such as `foundation-core-identity`'s `TakeOverSetting` rows `apple` and
   `google`, which ship `"dummy"` placeholders: override every field that holds one, in the release build at least
-  (`clientId`, `clientSecret` and `doneEndpointUrl`, and for `apple` also `appleTeamId`, `appleKeyId` and
-  `applePrivateKeyPem`), such as `overlayInstance(identity.type("TakeOverSetting"), "google", { overrides: { clientId:
+  (`clientId`, for `google` also `clientSecret`, and for `apple` also `appleTeamId`, `appleKeyId` and
+  `applePrivateKeyPem`; from version 0.0.6 of the package `doneEndpointUrl` ships empty, before it was a placeholder
+  too), such as `overlayInstance(identity.type("TakeOverSetting"), "google", { overrides: { clientId:
   byProfile({ development: "<development client id>", release: "<release client id>" }), ... } })`; the release checks
   refuse a placeholder left in any of them. `clientSecret` and `applePrivateKeyPem` are secrets: give them
   `secret("<NAME>")` (section 12), never the value, which the release checks warn about. Suppress the row
