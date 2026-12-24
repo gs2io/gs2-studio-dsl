@@ -119,6 +119,7 @@ interface AccountNamespaceSchema {
 	readonly requestDeletionScript?: AccountScriptSettingSchema;
 	readonly cancelDeletionScript?: AccountScriptSettingSchema;
 	readonly executeDeletionScript?: AccountScriptSettingSchema;
+	readonly revocationSetting?: AccountRevocationSettingSchema;
 	readonly logSetting?: AccountLogSettingSchema;
 }
 interface AccountAccountSchema {
@@ -151,6 +152,16 @@ interface AccountDataOwnerSchema {
 	readonly createdAt?: string;
 	readonly revision?: number;
 }
+interface AccountRevocationResultSchema {
+	readonly scheduleKey: string;
+	readonly userId: string;
+	readonly type: number;
+	readonly trigger: string;
+	readonly status: string;
+	readonly reason?: string;
+	readonly attempts?: number;
+	readonly requestedAt: string;
+}
 interface AccountTakeOverTypeModelSchema {
 	readonly type: number;
 	readonly metadata?: string;
@@ -161,6 +172,7 @@ interface AccountTakeOverTypeModelSchema {
 interface AccountOpenIdConnectSettingSchema {
 	readonly configurationPath: string;
 	readonly clientId: string;
+	readonly allowedClientIds?: readonly string[];
 	readonly clientSecret?: string;
 	readonly appleTeamId?: string;
 	readonly appleKeyId?: string;
@@ -209,6 +221,11 @@ interface AccountAccountDeletionSettingSchema {
 	readonly gracePeriodMinutes?: number;
 	readonly loginDuringGracePeriod?: string;
 	readonly cleanUserDataScope?: string;
+	readonly allowImmediateDeletion?: boolean;
+}
+interface AccountRevocationSettingSchema {
+	readonly revokeOnDeleteTakeOver?: boolean;
+	readonly revokeOnDeleteAccount?: boolean;
 }
 interface AccountTransactionSettingSchema {
 	readonly enableAutoRun?: boolean;
@@ -230,6 +247,7 @@ interface AccountModelRegistry {
 	TakeOver: AccountTakeOverSchema;
 	PlatformId: AccountPlatformIdSchema;
 	DataOwner: AccountDataOwnerSchema;
+	RevocationResult: AccountRevocationResultSchema;
 	TakeOverTypeModel: AccountTakeOverTypeModelSchema;
 	OpenIdConnectSetting: AccountOpenIdConnectSettingSchema;
 	IssuedCodeSetting: AccountIssuedCodeSettingSchema;
@@ -240,6 +258,7 @@ interface AccountModelRegistry {
 	ScriptSetting: AccountScriptSettingSchema;
 	LogSetting: AccountLogSettingSchema;
 	AccountDeletionSetting: AccountAccountDeletionSettingSchema;
+	RevocationSetting: AccountRevocationSettingSchema;
 	TransactionSetting: AccountTransactionSettingSchema;
 	TransactionSettingV2: AccountTransactionSettingV2Schema;
 }
@@ -668,6 +687,11 @@ interface DeployGitHubCheckoutSettingSchema {
 	readonly branchName?: string;
 	readonly tagName?: string;
 }
+interface DeployStackParameterSchema {
+	readonly name: string;
+	readonly value?: string;
+	readonly usePreviousValue?: boolean;
+}
 interface DeployModelRegistry {
 	Stack: DeployStackSchema;
 	Resource: DeployResourceSchema;
@@ -676,6 +700,7 @@ interface DeployModelRegistry {
 	OutputField: DeployOutputFieldSchema;
 	ChangeSet: DeployChangeSetSchema;
 	GitHubCheckoutSetting: DeployGitHubCheckoutSettingSchema;
+	StackParameter: DeployStackParameterSchema;
 }
 interface DictionaryNamespaceSchema {
 	readonly name: string;
@@ -3676,6 +3701,7 @@ interface Money2StoreSubscriptionContentModelSchema {
 	readonly triggerName: string;
 	readonly triggerExtendMode?: string;
 	readonly rollupHour?: number;
+	readonly triggerStartMode?: string;
 	readonly reallocateSpanDays?: number;
 	readonly appleAppStore?: Money2AppleAppStoreSubscriptionContentSchema;
 	readonly googlePlay?: Money2GooglePlaySubscriptionContentSchema;
@@ -4056,7 +4082,19 @@ interface Ranking2NamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
 	readonly transactionSettingV2?: Ranking2TransactionSettingV2Schema;
+	readonly putGlobalRankingScoreScript?: Ranking2ScriptSettingSchema;
+	readonly putClusterRankingScoreScript?: Ranking2ScriptSettingSchema;
+	readonly putSubscribeRankingScoreScript?: Ranking2ScriptSettingSchema;
 	readonly logSetting?: Ranking2LogSettingSchema;
+}
+interface Ranking2IgnoreUserSchema {
+	readonly userId: string;
+}
+interface Ranking2RankingResetSchema {
+	readonly rankingType: string;
+	readonly rankingName: string;
+	readonly season: number;
+	readonly resetAt: string;
 }
 interface Ranking2GlobalRankingModelSchema {
 	readonly name: string;
@@ -4238,6 +4276,12 @@ interface Ranking2TransactionSettingV2Schema {
 	readonly distributorNamespaceId?: string;
 	readonly enableParallelExecution?: boolean;
 }
+interface Ranking2ScriptSettingSchema {
+	readonly triggerScriptId?: string;
+	readonly doneTriggerTargetType?: string;
+	readonly doneTriggerScriptId?: string;
+	readonly doneTriggerQueueNamespaceId?: string;
+}
 interface Ranking2LogSettingSchema {
 	readonly loggingNamespaceId: string;
 }
@@ -4260,6 +4304,8 @@ interface Ranking2ConfigSchema {
 }
 interface Ranking2ModelRegistry {
 	Namespace: Ranking2NamespaceSchema;
+	IgnoreUser: Ranking2IgnoreUserSchema;
+	RankingReset: Ranking2RankingResetSchema;
 	GlobalRankingModel: Ranking2GlobalRankingModelSchema;
 	GlobalRankingScore: Ranking2GlobalRankingScoreSchema;
 	GlobalRankingReceivedReward: Ranking2GlobalRankingReceivedRewardSchema;
@@ -4280,6 +4326,7 @@ interface Ranking2ModelRegistry {
 	TransactionResult: Ranking2TransactionResultSchema;
 	TransactionSetting: Ranking2TransactionSettingSchema;
 	TransactionSettingV2: Ranking2TransactionSettingV2Schema;
+	ScriptSetting: Ranking2ScriptSettingSchema;
 	LogSetting: Ranking2LogSettingSchema;
 	GitHubCheckoutSetting: Ranking2GitHubCheckoutSettingSchema;
 	AcquireAction: Ranking2AcquireActionSchema;
@@ -4552,6 +4599,7 @@ interface SeasonRatingNamespaceSchema {
 	readonly name: string;
 	readonly description?: string;
 	readonly transactionSettingV2?: SeasonRatingTransactionSettingV2Schema;
+	readonly changeRatingNotification?: SeasonRatingNotificationSettingSchema;
 	readonly logSetting?: SeasonRatingLogSettingSchema;
 }
 interface SeasonRatingMatchSessionSchema {
@@ -4614,6 +4662,18 @@ interface SeasonRatingScriptSettingSchema {
 	readonly doneTriggerTargetType?: string;
 	readonly doneTriggerScriptId?: string;
 	readonly doneTriggerQueueNamespaceId?: string;
+}
+interface SeasonRatingNotificationSettingSchema {
+	readonly gatewayNamespaceId?: string;
+	readonly enableTransferMobileNotification?: boolean;
+	readonly sound?: string;
+	readonly mobileNotificationMessages?: readonly SeasonRatingMobileNotificationMessageSchema[];
+	readonly enable?: string;
+}
+interface SeasonRatingMobileNotificationMessageSchema {
+	readonly locale?: string;
+	readonly title?: string;
+	readonly message?: string;
 }
 interface SeasonRatingLogSettingSchema {
 	readonly loggingNamespaceId: string;
@@ -4684,6 +4744,8 @@ interface SeasonRatingModelRegistry {
 	TransactionSetting: SeasonRatingTransactionSettingSchema;
 	TransactionSettingV2: SeasonRatingTransactionSettingV2Schema;
 	ScriptSetting: SeasonRatingScriptSettingSchema;
+	NotificationSetting: SeasonRatingNotificationSettingSchema;
+	MobileNotificationMessage: SeasonRatingMobileNotificationMessageSchema;
 	LogSetting: SeasonRatingLogSettingSchema;
 	GitHubCheckoutSetting: SeasonRatingGitHubCheckoutSettingSchema;
 	GameResult: SeasonRatingGameResultSchema;
@@ -6799,6 +6861,10 @@ export declare const GS2: {
 			readonly service: "account";
 			readonly modelName: "DataOwner";
 		};
+		readonly RevocationResult: {
+			readonly service: "account";
+			readonly modelName: "RevocationResult";
+		};
 		readonly TakeOverTypeModel: {
 			readonly service: "account";
 			readonly modelName: "TakeOverTypeModel";
@@ -6838,6 +6904,10 @@ export declare const GS2: {
 		readonly AccountDeletionSetting: {
 			readonly service: "account";
 			readonly modelName: "AccountDeletionSetting";
+		};
+		readonly RevocationSetting: {
+			readonly service: "account";
+			readonly modelName: "RevocationSetting";
 		};
 		readonly TransactionSetting: {
 			readonly service: "account";
@@ -7074,6 +7144,10 @@ export declare const GS2: {
 		readonly GitHubCheckoutSetting: {
 			readonly service: "deploy";
 			readonly modelName: "GitHubCheckoutSetting";
+		};
+		readonly StackParameter: {
+			readonly service: "deploy";
+			readonly modelName: "StackParameter";
 		};
 	};
 	readonly dictionary: {
@@ -8905,6 +8979,14 @@ export declare const GS2: {
 			readonly service: "ranking2";
 			readonly modelName: "Namespace";
 		};
+		readonly IgnoreUser: {
+			readonly service: "ranking2";
+			readonly modelName: "IgnoreUser";
+		};
+		readonly RankingReset: {
+			readonly service: "ranking2";
+			readonly modelName: "RankingReset";
+		};
 		readonly GlobalRankingModel: {
 			readonly service: "ranking2";
 			readonly modelName: "GlobalRankingModel";
@@ -8984,6 +9066,10 @@ export declare const GS2: {
 		readonly TransactionSettingV2: {
 			readonly service: "ranking2";
 			readonly modelName: "TransactionSettingV2";
+		};
+		readonly ScriptSetting: {
+			readonly service: "ranking2";
+			readonly modelName: "ScriptSetting";
 		};
 		readonly LogSetting: {
 			readonly service: "ranking2";
@@ -9196,6 +9282,14 @@ export declare const GS2: {
 		readonly ScriptSetting: {
 			readonly service: "seasonRating";
 			readonly modelName: "ScriptSetting";
+		};
+		readonly NotificationSetting: {
+			readonly service: "seasonRating";
+			readonly modelName: "NotificationSetting";
+		};
+		readonly MobileNotificationMessage: {
+			readonly service: "seasonRating";
+			readonly modelName: "MobileNotificationMessage";
 		};
 		readonly LogSetting: {
 			readonly service: "seasonRating";
